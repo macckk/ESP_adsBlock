@@ -42,6 +42,8 @@ Only tiny **DNS queries** go through the ESP32 — not your video, downloads or 
 
 **Blocking**
 - Built-in list of ~90 common ad/tracker domains (works out of the box).
+- **DoH mitigation:** blocks the hostnames of major DNS-over-HTTPS providers (`dns.google`, `cloudflare-dns.com`, `dns.quad9.net`…) and answers NXDOMAIN to the Firefox and iCloud Private Relay "canary" names so they turn DoH off on this network (see limitations).
+- **Optional dashboard password** (user `admin`), set in the WiFi portal or in the dashboard.
 - **Optional large list** (default: [StevenBlack/hosts](https://github.com/StevenBlack/hosts), ~80k domains),
   downloaded by the ESP32 itself in ~40 s and stored in flash as sorted 32-bit hashes.
 - Blocking a domain also blocks all its subdomains.
@@ -160,17 +162,17 @@ clear, time, free flash, memory, last reset reason). All HTTP endpoints are in
 ## Limitations
 
 - **DNS only:** can't block ads served from the same domain as the content (e.g. YouTube).
-- Devices/browsers with their **own DNS** (DNS-over-HTTPS, iCloud Private Relay, VPNs, hard-coded `8.8.8.8`) bypass it.
+- **Own DNS on devices:** the DoH mitigation (v1.1.0) covers browsers that resolve the provider's name plus Firefox and iCloud Private Relay. It does **not** stop apps using a hard-coded DoH **IP**, VPNs, or hard-coded `8.8.8.8`; only a router firewall can.
 - UDP and IPv4 upstream only; no DNS over TCP.
 - **Large list limit ≈ 100k domains** (flash space). Entries are 32-bit hashes, so there is a tiny false-positive
   chance (order of 4 in 100,000 lookups); use the allowlist if it happens.
 - **Single point of failure** for the devices that use it.
-- Firmware uses ~89% of the application partition; new features need optimization or a different partition table.
-- Single source file (`src/main.cpp`, ~1400 lines); UI strings are Portuguese-only.
+- Firmware uses ~90% of the application partition; new features need optimization or a different partition table.
+- Single source file (`src/main.cpp`, ~1500 lines); UI strings are Portuguese-only.
 
 ## Security and privacy
 
-- **The dashboard has no password.** Anyone on your LAN can view and change the lists. Use on a trusted network only.
+- **Optional dashboard password** (user `admin`, 6–32 chars; set in the WiFi portal or the dashboard banner). Without one, anyone on your LAN can change the lists. It uses plain HTTP Basic (no TLS), so it keeps out casual users and cross-site POSTs but not someone sniffing the network; it is stored in clear text in NVS, with a 1-minute lockout after 5 failures. **Forgot it?** Hold **BOOT** for 3 s at power-up (also erases WiFi).
 - **Never forward ports 53 or 80 from the internet to the ESP32** (it would be an open DNS resolver).
 - The list download over HTTPS **does not validate the server certificate** (no root CAs on the chip).
 - Upstream forwarding is plain UDP: no DNSSEC/DoT/DoH, sequential transaction IDs.

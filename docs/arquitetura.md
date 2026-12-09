@@ -73,6 +73,15 @@ ligado como servidor.
 | `AAAA` | `::`, TTL 60 |
 | qualquer outro (TXT, MX, HTTPS/SVCB…) | NOERROR sem resposta |
 
+**Mitigação de DoH** (v1.1.0). Dois mecanismos, ambos no `dnsTask`:
+
+- Os nomes de provedores de DoH (`dns.google`, `cloudflare-dns.com`, `dns.quad9.net`…) estão em `DEFAULT_BLOCKLIST`
+  e seguem a regra normal (sufixo, **a lista de permitidos vence**). Sem resolver o nome, navegadores costumam voltar ao DNS da rede.
+- `DOH_CANARY` (`use-application-dns.net`, `mask.icloud.com`, `mask-h2.icloud.com`) recebe **NXDOMAIN** (`RCODE=3`) para qualquer
+  tipo, antes de consultar as listas. É o sinal que o Firefox e o iCloud Private Relay usam para desligar o recurso na rede.
+
+Limite: um app que abre HTTPS direto para um **IP** de DoH nunca pergunta o nome ao ESP32; só um firewall no roteador impede isso.
+
 Não há suporte a **DNS sobre TCP**: só UDP.
 
 ## Decisão de bloqueio
@@ -229,7 +238,7 @@ Regras seguidas:
 
 | Recurso | Uso |
 |---|---|
-| Firmware | ~1,11 MB de 1,25 MB (**~89%** da partição de aplicação) |
+| Firmware | ~1,12 MB de 1,25 MB (**~90%** da partição de aplicação) |
 | RAM estática | ~68 KB (21%) |
 | RAM livre típica | ~180 KB; mínimo ~92 KB durante a atualização |
 | Flash de dados | 1408 KB: lista grande ~320 KB, histórico ≤ ~200 KB, pico de atualização +640 KB |
@@ -285,12 +294,20 @@ Registradas aqui porque são fáceis de repetir:
 - **Meça dentro do ESP32:** o painel mostra o tempo de processamento medido no próprio chip. Medidas feitas a partir
   de um PC misturam a latência do WiFi e do antivírus e enganam.
 
+## Senha do painel
+
+`authOK()` roda antes de cada rota (`guard()` embrulha os handlers). Sem senha em NVS (`Preferences`, namespace `adsb`, chave `pw`),
+só vale a checagem de origem; com senha, usa `WebServer::authenticate("admin", senha)` (Basic). Em POST, `Origin` precisa terminar
+em `//<Host>` (defesa de CSRF). Após 5 falhas com cabeçalho `Authorization` há bloqueio de 60 s (429); cada falha atrasa 500 ms.
+A senha entra pelo `WiFiManagerParameter` do portal (só aparece quando o portal abre), por `POST /setpw`, e é apagada com o WiFi
+(BOOT por 3 s ao ligar). Está em texto na NVS: quem tem acesso físico já pode regravar o chip.
+
 ## Ideias e próximos passos
 
 Nada disto está implementado; são pontos de partida para contribuições.
 
 - Escolher o DNS de origem (e opcionalmente **DoT/DoH**) pela interface web.
-- **Autenticação** do painel (senha) e proteção CSRF.
+- HTTPS no painel (a senha hoje trafega em HTTP Basic) e senha com hash.
 - Atualização automática agendada da lista grande.
 - Separar `main.cpp` em módulos (`dns`, `lists`, `history`, `web`) e adicionar testes automatizados do analisador
   de DNS e do formato dos arquivos.

@@ -104,8 +104,8 @@ O DNS só enxerga **nomes**. Passam:
 
 - Anúncios servidos do **mesmo domínio** do conteúdo (ex.: vídeo e anúncio do YouTube).
 - Aparelhos/navegadores com **DNS próprio**:
-  - **Chrome / Edge / Firefox:** *DNS seguro* / *DNS sobre HTTPS* → desligue em Configurações → Privacidade e segurança → Segurança.
-  - **iPhone:** *iCloud Private Relay* e *Endereço Wi-Fi privado* podem contornar o DNS.
+  - **Chrome / Edge / Firefox:** *DNS seguro* / *DNS sobre HTTPS* → desligue em Configurações → Privacidade e segurança → Segurança. Desde a v1.1.0 o ESP32 bloqueia os nomes dos provedores de DoH e manda o sinal que faz o Firefox desligar o DoH; se mesmo assim passar, desligue manualmente.
+  - **iPhone:** *iCloud Private Relay* e *Endereço Wi-Fi privado* podem contornar o DNS (o ESP32 já responde NXDOMAIN a `mask.icloud.com`, que a Apple define como sinal para desligar o Relay na rede; não foi possível testar em aparelho Apple).
   - **Android:** *DNS privado* (Configurações → Rede) → coloque em "Automático" ou "Desativado".
   - **TVs, Chromecast, consoles** com DNS fixo (ex.: `8.8.8.8`).
   - **VPNs** que impõem o próprio DNS.

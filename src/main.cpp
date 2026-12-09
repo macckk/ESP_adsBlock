@@ -5,6 +5,7 @@
 #include <WiFiUdp.h>
 #include <WebServer.h>
 #include <WiFiManager.h>
+#include <Preferences.h>
 #include <LittleFS.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
@@ -39,11 +40,60 @@ static const char *const DEFAULT_BLOCKLIST[] = {
     "exelator.com", "everesttech.net", "omtrdc.net", "2o7.net", "adskeeper.com", "popads.net",
     "popcash.net", "propellerads.com", "exoclick.com", "juicyads.com", "trafficjunky.net",
     "ad.gt", "ads.pubmatic.com", "pixel.facebook.com", "connect.facebook.net",
+    // Provedores de DNS sobre HTTPS (DoH): sem resolver o nome, o navegador volta ao DNS da rede.
+    // Quem quiser usar um deles pode coloca-lo em "Dominios permitidos".
+    "dns.google", "dns.google.com", "cloudflare-dns.com", "one.one.one.one", "dns.quad9.net",
+    "dns9.quad9.net", "dns10.quad9.net", "dns11.quad9.net", "doh.opendns.com", "dns.adguard.com",
+    "dns.adguard-dns.com", "dns-family.adguard.com", "doh.cleanbrowsing.org", "dns.nextdns.io",
+    "doh.dns.sb", "dns.sb", "doh.mullvad.net", "dns.mullvad.net", "doh.libredns.gr", "dns.controld.com",
+    "freedns.controld.com", "doh.pub", "dns.alidns.com", "doh.applied-privacy.net", "dns.digitale-gesellschaft.ch",
+    "doh.li", "dns.switch.ch", "dnsforge.de",
 };
+
+// "Canarios": nomes que navegadores/sistemas consultam para saber se devem usar DoH/relay privado.
+// Responder NXDOMAIN faz Firefox (use-application-dns.net) e iCloud Private Relay (mask*.icloud.com)
+// desligarem o recurso nesta rede.
+static const char *const DOH_CANARY[] = {"use-application-dns.net", "mask.icloud.com", "mask-h2.icloud.com"};
+static bool isCanary(const std::string &d) {
+  for (auto x : DOH_CANARY) if (d == x) return true;
+  return false;
+}
 
 static std::unordered_set<std::string> blocklist;
 static WiFiUDP udp, upstream;
 static WebServer web(80);
+
+// ---------- Senha do painel (HTTP Basic, usuario fixo "admin") ----------
+// Sem senha definida o painel fica aberto (como nas versoes anteriores). A senha fica no NVS e e
+// definida no portal de WiFi, no proprio painel, e apagada junto com o WiFi (BOOT 3 s ao ligar).
+static const char *PANEL_USER = "admin";
+static String panelPw;
+static const size_t PW_MIN = 6, PW_MAX = 32;
+static void savePanelPw(const String &pw) {
+  Preferences p;
+  p.begin("adsb", false);
+  if (pw.length()) p.putString("pw", pw); else p.remove("pw");
+  p.end();
+  panelPw = pw;
+}
+static bool authOK() {
+  // POST vindo de outra origem (pagina de terceiros no navegador) e recusado: protege contra CSRF
+  if (web.method() == HTTP_POST) {
+    String o = web.header("Origin");
+    if (o.length() && !o.endsWith("//" + web.header("Host"))) { web.send(403, "text/plain", "origem recusada"); return false; }
+  }
+  if (!panelPw.length()) return true;
+  static uint8_t fails = 0;
+  static uint32_t lockUntil = 0;
+  if (lockUntil && millis() < lockUntil) { web.send(429, "text/plain", "muitas tentativas, aguarde 1 minuto"); return false; }
+  if (web.authenticate(PANEL_USER, panelPw.c_str())) { fails = 0; return true; }
+  if (web.header("Authorization").length() && ++fails >= 5) { fails = 0; lockUntil = millis() + 60000; }
+  else if (web.header("Authorization").length()) delay(500);
+  web.requestAuthentication(BASIC_AUTH, "ESP32 ADS Block");
+  return false;
+}
+typedef void (*Handler)();
+static WebServer::THandlerFunction guard(Handler h) { return [h]() { if (authOK()) h(); }; }
 static uint32_t statTotal = 0, statBlocked = 0;
 // Ultimos dominios bloqueados, sem repeticao (A e AAAA contam como uma so), mais recente no fim.
 struct Recent { std::string name; uint32_t count; uint32_t ip; };  // ip = ultimo cliente que pediu
@@ -568,14 +618,14 @@ static bool isBlocked(const std::string &name) {
   }
 }
 
-static void answerBlocked(IPAddress ip, uint16_t port, uint8_t *q, int qEnd, uint16_t qtype) {
+static void answerBlocked(IPAddress ip, uint16_t port, uint8_t *q, int qEnd, uint16_t qtype, bool nx = false) {
   uint8_t r[512];
   memcpy(r, q, qEnd);
-  r[2] = 0x81; r[3] = 0x80;       // resposta, RD+RA, NOERROR
+  r[2] = 0x81; r[3] = nx ? 0x83 : 0x80;  // resposta, RD+RA, NOERROR (ou NXDOMAIN)
   r[6] = 0; r[7] = 0;             // ANCOUNT
   r[8] = r[9] = r[10] = r[11] = 0;
   int n = qEnd;
-  if (qtype == 1 || qtype == 28) {  // A / AAAA -> 0.0.0.0 / ::
+  if (!nx && (qtype == 1 || qtype == 28)) {  // A / AAAA -> 0.0.0.0 / ::
     int rdlen = qtype == 1 ? 4 : 16;
     r[7] = 1;
     const uint8_t hdr[] = {0xC0, 0x0C, (uint8_t)(qtype >> 8), (uint8_t)qtype, 0, 1, 0, 0, 0, 60, 0, (uint8_t)rdlen};
@@ -831,7 +881,8 @@ static void dnsTask(void *) {
     if (qEnd < 0) continue;
     statTotal++;
     uint32_t t0 = micros();
-    if (isBlocked(name)) {
+    bool nx = isCanary(name);
+    if (nx || isBlocked(name)) {
       statBlocked++;
       xSemaphoreTake(listMtx, portMAX_DELAY);
       uint32_t cnt = 1;
@@ -840,7 +891,7 @@ static void dnsTask(void *) {
       lastBlocked.push_back({name, cnt, (uint32_t)cip});
       if (lastBlocked.size() > MAX_RECENT) lastBlocked.erase(lastBlocked.begin());
       xSemaphoreGive(listMtx);
-      answerBlocked(cip, cport, buf, qEnd, qtype);
+      answerBlocked(cip, cport, buf, qEnd, qtype, nx);
       ema(avgBlockedUs, micros() - t0);
       noteClient(cip, true);
       dayNote((uint32_t)cip, true, name);
@@ -1012,6 +1063,12 @@ static void handleRoot() {
   }
   h += "<div class=wrap><header><div class=hl><div class=r1><h1>ESP32 ADS Block</h1>"
        "<button id=tb type=button onclick=tg()>Tema</button></div><div class=clock id=clk>" + clk + "</div></div>" + espCard() + "</header>";
+  if (!panelPw.length())
+    h += "<section><h2>Painel sem senha</h2><p class=note>Qualquer aparelho da rede pode alterar as listas. "
+         "Defina uma senha (usuario <b>admin</b>, minimo 6 caracteres). Para recuperar o acesso, segure o botao BOOT por 3 s ao ligar "
+         "(isso tambem apaga o WiFi).</p><form method=post action=/setpw class=row>"
+         "<input type=password name=pw placeholder='nova senha' minlength=6 maxlength=32 autocomplete=new-password>"
+         "<button class=p>Definir senha</button></form></section>";
 
   // ---- cartoes de resumo ----
   float pct = statTotal ? 100.0f * statBlocked / statTotal : 0;
@@ -1115,6 +1172,10 @@ static void handleRoot() {
        "<form method=post action=/save><button>Salvar agora</button></form>"
        "<form method=post action=/clear onsubmit=\"return confirm('Apagar a lista de ultimos bloqueados e os contadores?')\"><button>Limpar ultimos bloqueados</button></form>"
        "<form method=post action=/clearhist onsubmit=\"return confirm('Apagar todo o historico diario salvo na flash?')\"><button>Apagar historico diario</button></form></div>"
+       + String(panelPw.length() ?
+         "<p class=note style='margin:4px 0'>Painel protegido (usuario <b>admin</b>).</p><div class=row>"
+         "<form method=post action=/setpw class=row style='margin:0'><input type=password name=pw placeholder='nova senha' minlength=6 maxlength=32 autocomplete=new-password><button>Trocar senha</button></form>"
+         "<form method=post action=/setpw onsubmit=\"return confirm('Remover a senha? O painel ficara aberto na rede.')\"><input type=hidden name=rm value=1><button>Remover senha</button></form></div>" : "") +
        "<p class='note m'>";
   flushChunk(h, true);
   {
@@ -1283,6 +1344,14 @@ static void handleAlias() {
   redirectHome();
 }
 
+static void handleSetPw() {
+  if (web.arg("rm") == "1") { savePanelPw(""); redirectHome(); return; }
+  String pw = web.arg("pw");
+  if (pw.length() < PW_MIN || pw.length() > PW_MAX) { web.send(400, "text/plain; charset=utf-8", "A senha precisa ter de 6 a 32 caracteres."); return; }
+  savePanelPw(pw);  // o navegador vai pedir a nova senha no proximo acesso
+  redirectHome();
+}
+
 static void handleSave() { saveState(); saveDay(); redirectHome(); }
 
 static void handleClear() {
@@ -1345,12 +1414,24 @@ void setup() {
   WiFiManager wm;
   if (digitalRead(RESET_PIN) == LOW) {
     delay(3000);
-    if (digitalRead(RESET_PIN) == LOW) { wm.resetSettings(); Serial.println("WiFi apagado"); }
+    if (digitalRead(RESET_PIN) == LOW) { wm.resetSettings(); savePanelPw(""); Serial.println("WiFi e senha do painel apagados"); }
   }
+  {
+    Preferences p;
+    p.begin("adsb", true);
+    panelPw = p.getString("pw", "");
+    p.end();
+  }
+  WiFiManagerParameter pwParam("pw", "Senha do painel (opcional, 6 a 32 caracteres)", "", PW_MAX);
+  wm.addParameter(&pwParam);
   wm.setConfigPortalTimeout(300);
   if (!wm.autoConnect("ADS-Block-Setup")) {
     Serial.println("Sem WiFi, reiniciando");
     ESP.restart();
+  }
+  {
+    String np = pwParam.getValue();  // so vem preenchido quando o portal foi usado
+    if (np.length() >= PW_MIN && np.length() <= PW_MAX) savePanelPw(np);
   }
   WiFi.setSleep(false);  // sem modem-sleep: tira ~100 ms de latencia por consulta
   configTime(TZ_SEC, 0, "pool.ntp.org", "time.google.com");  // horario para o historico por dia
@@ -1370,18 +1451,20 @@ void setup() {
   Serial.printf("Lista grande: %u hashes\n", (unsigned)bigCount);
   udp.begin(DNS_PORT);
   upstream.begin(0);
-  web.on("/", handleRoot);
-  web.on("/add", HTTP_POST, handleAdd);
-  web.on("/allow", HTTP_POST, handleAllow);
-  web.on("/remove", HTTP_POST, handleRemove);
-  web.on("/alias", HTTP_POST, handleAlias);
-  web.on("/save", HTTP_POST, handleSave);
-  web.on("/clear", HTTP_POST, handleClear);
-  web.on("/day", HTTP_GET, handleDay);
-  web.on("/hist.csv", HTTP_GET, handleHistCsv);
-  web.on("/day.csv", HTTP_GET, handleDayCsv);
-  web.on("/clearhist", HTTP_POST, handleClearHist);
-  web.on("/update", HTTP_POST, handleUpdate);
+  web.on("/", guard(handleRoot));
+  web.on("/add", HTTP_POST, guard(handleAdd));
+  web.on("/allow", HTTP_POST, guard(handleAllow));
+  web.on("/remove", HTTP_POST, guard(handleRemove));
+  web.on("/alias", HTTP_POST, guard(handleAlias));
+  web.on("/save", HTTP_POST, guard(handleSave));
+  web.on("/clear", HTTP_POST, guard(handleClear));
+  web.on("/day", HTTP_GET, guard(handleDay));
+  web.on("/hist.csv", HTTP_GET, guard(handleHistCsv));
+  web.on("/day.csv", HTTP_GET, guard(handleDayCsv));
+  web.on("/clearhist", HTTP_POST, guard(handleClearHist));
+  web.on("/update", HTTP_POST, guard(handleUpdate));
+  web.on("/setpw", HTTP_POST, guard(handleSetPw));
+  { static const char *keys[] = {"Origin", "Host", "Authorization"}; web.collectHeaders(keys, 3); }
   web.begin();
   xTaskCreatePinnedToCore(dnsTask, "dns", 8192, nullptr, 1, nullptr, 0);
 }

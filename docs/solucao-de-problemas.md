@@ -7,6 +7,7 @@
 - [O painel não abre](#o-painel-não-abre)
 - [Os aparelhos não usam o ESP32](#os-aparelhos-não-usam-o-esp32)
 - [Um site ou app parou de funcionar](#um-site-ou-app-parou-de-funcionar)
+- [Esqueci a senha do painel](#esqueci-a-senha-do-painel)
 - [Ainda aparecem anúncios](#ainda-aparecem-anúncios)
 - [O teste com nslookup mostra IP real para um domínio que deveria estar bloqueado](#o-teste-com-nslookup-mostra-ip-real-para-um-domínio-que-deveria-estar-bloqueado)
 - [Erros ao atualizar a lista grande](#erros-ao-atualizar-a-lista-grande)
@@ -83,10 +84,15 @@ Foi provavelmente um domínio bloqueado que era necessário (login social, link 
 
 Se o problema sumir ao **desligar o roteador do ESP32** (voltando o DNS ao automático), confirma-se que é bloqueio.
 
+## Esqueci a senha do painel
+
+Segure o botão **BOOT** (GPIO0) por 3 segundos ao ligar o ESP32. Isso apaga a senha **e o WiFi** (vai reabrir o portal `ADS-Block-Setup`).
+Listas e histórico na flash são mantidos. Se aparecer `429`, houve 5 tentativas erradas: aguarde 1 minuto.
+
 ## Ainda aparecem anúncios
 
 - Anúncios do **mesmo domínio** do conteúdo (YouTube, alguns apps) não podem ser bloqueados por DNS.
-- Desligue o **DNS seguro/DoH** do navegador, o **Private Relay** do iCloud e o **DNS privado** do Android.
+- Desligue o **DNS seguro/DoH** do navegador (a v1.1.0 já bloqueia os provedores conhecidos; um provedor novo ou um IP fixo ainda passa), o **Private Relay** do iCloud e o **DNS privado** do Android.
 - Veja **Últimos bloqueados**: se o domínio do anúncio não aparece, ele não está nas listas. Adicione em
   **Bloquear domínio** ou use uma lista maior.
 - Cache do navegador/app: reinicie o app ou limpe o cache.

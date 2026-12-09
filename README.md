@@ -52,12 +52,14 @@ downloads ou páginas, **a navegação não fica mais lenta**. Os dados continua
 - **Lista grande opcional** (por padrão a [StevenBlack/hosts](https://github.com/StevenBlack/hosts),
   ~80 mil domínios), baixada pelo próprio ESP32 em ~40 segundos e guardada na flash.
 - Bloquear um domínio bloqueia também todos os seus subdomínios.
+- **Mitigação de DNS sobre HTTPS (DoH):** bloqueia os nomes dos principais provedores de DoH (`dns.google`, `cloudflare-dns.com`, `dns.quad9.net`…) e responde NXDOMAIN aos "canários" do Firefox e do iCloud Private Relay, para que desliguem o DoH nesta rede (veja [limites](#limitações)).
 - **Lista de permitidos** (tem prioridade sobre qualquer bloqueio) e **lista própria** de bloqueios, ambas editáveis pela web.
 
 **Rede**
 - **WiFiManager**: na primeira vez (ou ao trocar de rede) o ESP32 abre um portal para você escolher a rede WiFi.
 - Servidor DNS com **cache** (60 s) e encaminhamento **assíncrono** (várias consultas ao mesmo tempo).
 - Horário pela internet (NTP, fuso de Brasília).
+- **Senha do painel** (opcional): usuário `admin`, definida no portal de WiFi ou no próprio painel.
 
 **Painel web (porta 80)**
 - Cartões com consultas, bloqueadas (%), cache, tamanho da lista e tempos de resposta.
@@ -196,22 +198,27 @@ que causou o problema.
 ## Limitações
 
 - **Só DNS:** não bloqueia anúncios servidos do mesmo domínio do conteúdo (como os do YouTube).
-- **DNS próprio nos aparelhos:** navegadores/apps com DNS-sobre-HTTPS (DoH), iCloud Private Relay, VPNs e
-  aparelhos com DNS fixo (ex.: `8.8.8.8`) ignoram o ESP32.
+- **DNS próprio nos aparelhos:** a mitigação de DoH (v1.1.0) cobre navegadores que resolvem o nome do provedor
+  e Firefox/iCloud Private Relay. **Não** impede apps que se conectam a um **IP fixo** de DoH, VPNs e aparelhos
+  com DNS fixo (ex.: `8.8.8.8`); para isso só um firewall no roteador. Mais em [docs/roteador.md](docs/roteador.md).
 - **Só IPv4 no upstream e só UDP:** não há DNS sobre TCP; respostas muito grandes dependem do cliente repetir em UDP.
 - **Lista grande:** limite prático de **~100 mil domínios** (as listas "extended" da StevenBlack, maiores, falham
   com "flash cheia"). A lista guarda *hashes* de 32 bits, então há uma chance mínima (da ordem de 4 em 100 mil
   consultas) de bloquear um domínio legítimo por colisão; use **Permitir** se acontecer.
 - **Ponto único de falha:** ESP32 desligado = sem DNS para quem o usa (veja [docs/roteador.md](docs/roteador.md)).
-- **Firmware quase cheio:** o programa ocupa ~89% da partição de aplicação (~1,3 MB). Recursos novos exigem
+- **Firmware quase cheio:** o programa ocupa ~90% da partição de aplicação (~1,3 MB). Recursos novos exigem
   otimizar ou usar outra tabela de partições.
 - **Interface sem acentos:** os textos da página foram escritos sem acentuação.
-- **Código-fonte único:** `src/main.cpp` (~1400 linhas) ainda não foi separado em módulos.
+- **Código-fonte único:** `src/main.cpp` (~1500 linhas) ainda não foi separado em módulos.
 
 ## Segurança e privacidade
 
-- **O painel não tem senha.** Qualquer pessoa na sua rede local pode ver e alterar as listas. Use apenas em
-  rede de confiança.
+- **Senha do painel (opcional).** Sem senha, qualquer pessoa na sua rede local pode ver e alterar as listas.
+  Defina uma no portal de WiFi ou no banner do painel (usuário `admin`, 6 a 32 caracteres). Ela usa HTTP Basic
+  **sem criptografia** (o painel é HTTP): protege contra curiosos e contra páginas maliciosas (POST de outra origem
+  é recusado), mas não contra quem captura o tráfego da rede. Fica guardada em texto na flash (NVS), e há bloqueio
+  de 1 minuto após 5 tentativas erradas. **Esqueceu a senha?** Segure **BOOT** por 3 s ao ligar: apaga a senha
+  e o WiFi.
 - **Nunca exponha as portas 53 ou 80 do ESP32 na internet** (redirecionamento de portas): isso criaria um
   resolvedor DNS aberto, abusável para ataques.
 - **O download da lista via HTTPS não valida o certificado** (o ESP32 não traz certificados raiz). Alguém com

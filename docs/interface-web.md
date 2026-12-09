@@ -2,8 +2,9 @@
 
 O ESP32 serve um painel na porta **80**. Abra `http://<ip-do-esp32>/` em qualquer navegador da rede.
 
-> ⚠️ O painel **não tem autenticação nem proteção CSRF**. Qualquer aparelho da rede local pode ver e alterar tudo.
-> Não exponha a porta 80 na internet.
+> ⚠️ A **senha é opcional** (usuário `admin`, HTTP Basic sem TLS). Sem senha, qualquer aparelho da rede local pode ver e alterar tudo.
+> Com senha, todas as rotas abaixo exigem `Authorization: Basic`; um POST com cabeçalho `Origin` diferente do `Host` é recusado (403), e 5 erros seguidos bloqueiam por 1 minuto (429).
+> Não exponha a porta 80 na internet. Exemplo: `curl -u admin:SENHA http://$IP/hist.csv`.
 
 ## Sumário
 
@@ -81,6 +82,7 @@ Os formulários da página usam estes endpoints; dá para chamá-los por script.
 | POST | `/save` | — | Grava estado e dia corrente na flash | 303 → `/` |
 | POST | `/clear` | — | Limpa últimos bloqueados e contadores de clientes | 303 → `/` |
 | POST | `/clearhist` | — | Apaga o histórico diário da flash | 303 → `/` |
+| POST | `/setpw` | `pw=senha` (6–32) ou `rm=1` | Define/troca ou remove a senha do painel | 303 → `/` / 400 (tamanho inválido) |
 
 Corpo dos POST: `application/x-www-form-urlencoded`. Domínios são validados: de 4 a 200 caracteres, só
 `a-z 0-9 . - _`, com ao menos um `.`, sem começar ou terminar em `.`. Entradas inválidas são ignoradas silenciosamente
