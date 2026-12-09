@@ -139,3 +139,15 @@ Se encontrar uma vulnerabilidade (por exemplo, no analisador de pacotes DNS ou n
 pública**; avise o mantenedor de forma privada (use a função de relato privado de vulnerabilidades do GitHub, se
 estiver habilitada, ou o contato do perfil do mantenedor). Limitações já conhecidas (painel sem senha, TLS sem
 validação de certificado, DNS sem DNSSEC) estão documentadas no [README](README.md#segurança-e-privacidade).
+
+## Atualizando o firmware pré-compilado
+
+Quando uma mudança em `src/` for entrar numa versão, recompile (`pio run`) e atualize a pasta `firmware/`:
+
+```bash
+cp .pio/build/esp32dev/{bootloader,partitions,firmware}.bin firmware/
+cd firmware && sha256sum *.bin > SHA256SUMS
+```
+
+(`boot_app0.bin` vem do pacote `framework-arduinoespressif32/tools/partitions/` e só muda com o core.)
+O `install.py` confere esses checksums antes de gravar.

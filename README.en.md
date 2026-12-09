@@ -79,11 +79,26 @@ Your router's **DHCP DNS setting** is pointed at the ESP32's IP so every device 
 | Board | Any **ESP32** with **4 MB flash** (tested on an ESP32 DevKit, chip ESP32-D0WD-V3) |
 | Cable | USB **data** cable |
 | Network | **2.4 GHz** WiFi, and a router that lets you change the DHCP DNS server |
-| Software | [PlatformIO](https://platformio.org/) (VS Code extension or `pip install platformio`) |
+| Software | **Flash only:** [Python 3](https://www.python.org/downloads/) (the installer does the rest). **Build:** [PlatformIO](https://platformio.org/) |
 
 ESP32-S2/S3/C3 are untested. The project targets Arduino-ESP32 2.0.x and the default 4 MB partition table.
 
 ## Quick start
+
+### Option A: installer (no build)
+
+Flashes the prebuilt firmware in [`firmware/`](firmware/). Needs only Python 3.
+
+```bash
+python install.py          # Windows: you can also double-click install.bat
+```
+
+It installs `esptool` if missing, lists serial ports (recognises CP210x, CH340, FTDI), verifies checksums and flashes.
+Options: `--port COM6`, `--baud 115200`, `--erase` (wipes all flash incl. WiFi and lists), `--list`.
+Re-running it to update **keeps** your WiFi and saved data. The binaries are built from `src/main.cpp` in this repo;
+if you'd rather not trust binaries, use option B.
+
+### Option B: build with PlatformIO
 
 ```bash
 git clone https://github.com/macckk/ESP_adsBlock.git
@@ -122,7 +137,13 @@ Details, an example router, how to undo it and common pitfalls (Chrome "secure D
 
 ## Using the dashboard
 
-Open `http://<esp32-ip>/`. Main areas: summary cards, **Clients** (give devices a name), **Latest blocked** (click
+Open `http://<esp32-ip>/`.
+
+![Dashboard, dark theme](docs/img/painel-escuro.png)
+
+(Screenshots use fictitious IPs, names and network.)
+
+Main areas: summary cards, **Clients** (give devices a name), **Latest blocked** (click
 **Liberar**/Allow on a domain that broke something), **Daily history** (click a day for details, download CSV),
 **Block a domain**, **Allowed domains**, **Large list** (download/update the big blocklist) and **System** (save now,
 clear, time, free flash, memory, last reset reason). All HTTP endpoints are in
@@ -171,6 +192,8 @@ RAM: ~21% used by the program; ~180 KB typically free (≈92 KB minimum during a
 ```
 .
 ├── README.md / README.en.md      Portuguese / English overview
+├── install.py / install.bat / install.sh   Installer: detects the port and flashes the firmware
+├── firmware/                     Prebuilt binaries + SHA256SUMS
 ├── platformio.ini                Build configuration
 ├── src/main.cpp                  The whole firmware
 ├── tools/dns_query.py            CLI to test the ESP32's DNS (no dependencies)

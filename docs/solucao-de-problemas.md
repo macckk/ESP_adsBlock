@@ -25,6 +25,8 @@ Outro programa está usando a porta serial: feche o monitor serial (`pio device 
 tente de novo. Se a porta não existe, instale o driver do conversor USB-serial da sua placa (**CP210x** ou **CH340**)
 e troque o cabo por um que transmita dados.
 
+**O `install.py` não acha a porta** — rode `python install.py --list`. Se nada aparecer: use um cabo USB de dados, instale o driver do chip (CP210x ou CH340) e, no Linux, adicione seu usuário ao grupo `dialout`. Com `Failed to connect`, segure **BOOT** durante o `Connecting...` ou use `--baud 115200`.
+
 **Trava em `Connecting......`**
 Segure o botão **BOOT** da placa, rode o upload e solte quando começar a gravar. Em algumas placas é preciso também
 apertar **EN/RST** uma vez.

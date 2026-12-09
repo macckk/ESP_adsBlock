@@ -88,11 +88,32 @@ Para a rede toda usar o ESP32, configura-se o **DNS do DHCP do roteador** para o
 | Placa | Qualquer **ESP32** com **4 MB de flash** (testado em ESP32 DevKit com chip ESP32-D0WD-V3) |
 | Cabo | USB com dados (não só carga) |
 | Rede | WiFi **2,4 GHz** com acesso ao roteador para alterar o DNS do DHCP |
-| Software | [PlatformIO](https://platformio.org/) (extensão do VS Code ou `pip install platformio`) |
+| Software | **Só gravar:** [Python 3](https://www.python.org/downloads/) (o instalador cuida do resto). **Compilar:** [PlatformIO](https://platformio.org/) |
 
 > Chips ESP32-S2/S3/C3 não foram testados. O projeto usa o core Arduino-ESP32 2.0.x e a partição padrão de 4 MB.
 
 ## Instalação rápida
+
+### Opção A: instalador (sem compilar)
+
+Grava o firmware pré-compilado da pasta [`firmware/`](firmware/). Basta ter o Python 3 instalado.
+
+1. Conecte o ESP32 ao PC com um cabo USB de dados.
+2. Baixe o repositório (**Code → Download ZIP** ou `git clone`) e rode:
+
+```bash
+python install.py          # Windows: também dá para dar duplo clique em install.bat
+```
+
+O instalador instala o `esptool` se faltar, lista as portas seriais (identifica chips CP210x, CH340, FTDI),
+confere o checksum dos binários e grava. Opções: `--port COM6`, `--baud 115200` (se a gravação falhar),
+`--erase` (apaga toda a flash, inclusive WiFi e listas), `--list`.
+Atualizar com o instalador **preserva** o WiFi e os dados salvos.
+
+> O firmware em `firmware/` é compilado a partir do `src/main.cpp` deste repositório.
+> Se preferir não confiar em binários, use a opção B.
+
+### Opção B: compilar com PlatformIO
 
 ```bash
 git clone https://github.com/macckk/ESP_adsBlock.git
@@ -109,7 +130,7 @@ pio run -t upload --upload-port COM6            # Windows
 pio run -t upload --upload-port /dev/ttyUSB0    # Linux
 ```
 
-Se a gravação travar em `Connecting...`, segure o botão **BOOT** da placa até começar a gravar.
+Nas duas opções, se a gravação travar em `Connecting...`, segure o botão **BOOT** da placa até começar a gravar.
 Mais dicas em [docs/solucao-de-problemas.md](docs/solucao-de-problemas.md).
 
 ## Configurar o WiFi
@@ -140,6 +161,16 @@ Relay, antivírus): [docs/roteador.md](docs/roteador.md).
 ## Usando o painel web
 
 Abra `http://<ip-do-esp32>/`.
+
+![Painel no tema escuro](docs/img/painel-escuro.png)
+
+<details><summary>Tema claro</summary>
+
+![Painel no tema claro](docs/img/painel-claro.png)
+
+</details>
+
+> Capturas com IPs, nomes e rede fictícios.
 
 | Área | Para que serve |
 |---|---|
@@ -205,6 +236,8 @@ RAM: ~21% usada pelo programa; memória livre típica ~180 KB (mínimo ~92 KB du
 ```
 .
 ├── README.md / README.en.md      Este arquivo (pt-BR e inglês)
+├── install.py / install.bat / install.sh   Instalador: detecta a porta e grava o firmware
+├── firmware/                     Binários pré-compilados + SHA256SUMS
 ├── platformio.ini                Configuração de build (placa, bibliotecas, sistema de arquivos)
 ├── src/main.cpp                  Todo o firmware
 ├── tools/dns_query.py            Ferramenta de linha de comando para testar o DNS do ESP32
@@ -212,7 +245,8 @@ RAM: ~21% usada pelo programa; memória livre típica ~180 KB (mínimo ~92 KB du
 │   ├── arquitetura.md            Como o firmware funciona por dentro
 │   ├── interface-web.md          Painel e endpoints HTTP
 │   ├── roteador.md               Guia de configuração do roteador
-│   └── solucao-de-problemas.md   Perguntas frequentes e erros comuns
+│   ├── solucao-de-problemas.md   Perguntas frequentes e erros comuns
+│   └── img/                      Capturas do painel (dados fictícios)
 ├── CONTRIBUTING.md               Como contribuir
 └── LICENSE                       MIT
 ```
