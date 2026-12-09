@@ -1,0 +1,16 @@
+# PlatformIO
+.pio/
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+
+# Logs e temporarios
+*.log
+*.tmp
+
+# Sistema operacional
+.DS_Store
+Thumbs.db

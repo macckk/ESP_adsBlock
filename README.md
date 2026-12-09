@@ -1,0 +1,243 @@
+# ESP32 ADS Block
+
+> Bloqueador de anúncios e rastreadores para a rede toda, rodando em um **ESP32** de poucos reais.
+> Funciona como um servidor DNS "sinkhole" (a ideia do Pi-hole), com portal de configuração de WiFi,
+> painel web, histórico por dia e atualização de listas de bloqueio direto no chip.
+
+🇬🇧 [English version](README.en.md)
+
+---
+
+## Sumário
+
+- [O que é](#o-que-é)
+- [Recursos](#recursos)
+- [Como funciona](#como-funciona)
+- [O que você precisa](#o-que-você-precisa)
+- [Instalação rápida](#instalação-rápida)
+- [Configurar o WiFi](#configurar-o-wifi)
+- [Colocar o roteador para usar o ESP32](#colocar-o-roteador-para-usar-o-esp32)
+- [Usando o painel web](#usando-o-painel-web)
+- [Limitações](#limitações)
+- [Segurança e privacidade](#segurança-e-privacidade)
+- [Desempenho](#desempenho)
+- [Estrutura do repositório](#estrutura-do-repositório)
+- [Documentação](#documentação)
+- [Contribuindo](#contribuindo)
+- [Licença e créditos](#licença-e-créditos)
+
+---
+
+## O que é
+
+Quase todo anúncio e rastreador da internet vem de um endereço (domínio) conhecido, como
+`ads.doubleclick.net`. Antes de qualquer aparelho carregar um desses endereços, ele pergunta ao
+servidor DNS: *"qual é o IP de ads.doubleclick.net?"*.
+
+Este projeto coloca um ESP32 no lugar desse servidor DNS:
+
+- se o domínio está na lista de bloqueio, o ESP32 responde `0.0.0.0` e o anúncio **não carrega**;
+- se não está, ele pergunta ao DNS de verdade (por padrão `1.1.1.1`) e repassa a resposta.
+
+Como só as **consultas DNS** (pacotes minúsculos) passam pelo ESP32, e não o tráfego de vídeo,
+downloads ou páginas, **a navegação não fica mais lenta**. Os dados continuam indo direto pelo roteador.
+
+## Recursos
+
+**Bloqueio**
+- Lista embutida de ~90 domínios comuns de anúncios e rastreadores (funciona logo de cara).
+- **Lista grande opcional** (por padrão a [StevenBlack/hosts](https://github.com/StevenBlack/hosts),
+  ~80 mil domínios), baixada pelo próprio ESP32 em ~40 segundos e guardada na flash.
+- Bloquear um domínio bloqueia também todos os seus subdomínios.
+- **Lista de permitidos** (tem prioridade sobre qualquer bloqueio) e **lista própria** de bloqueios, ambas editáveis pela web.
+
+**Rede**
+- **WiFiManager**: na primeira vez (ou ao trocar de rede) o ESP32 abre um portal para você escolher a rede WiFi.
+- Servidor DNS com **cache** (60 s) e encaminhamento **assíncrono** (várias consultas ao mesmo tempo).
+- Horário pela internet (NTP, fuso de Brasília).
+
+**Painel web (porta 80)**
+- Cartões com consultas, bloqueadas (%), cache, tamanho da lista e tempos de resposta.
+- **Clientes**: quem está consultando (IP, nome automático ou dado por você, consultas e bloqueios).
+- **Últimos bloqueados**: sem repetição, com contagem e o aparelho que pediu, e botão **Liberar** em cada um.
+- **Histórico por dia** salvo na flash (60 dias), com página de detalhe e **exportação CSV**.
+- Informações do hardware: chip, flash, RAM, WiFi, MAC, firmware, temperatura, motivo do último reinício.
+- Tema claro/escuro, layout em 2 colunas, responsivo (celular, tablet, desktop).
+
+## Como funciona
+
+```
+ Celular / PC / TV                  ESP32 ADS Block                     Internet
+ ───────────────                    ───────────────                     ────────
+ "IP de ads.exemplo.com?" ───────►  está na lista de bloqueio?
+                                      │ sim ──► responde 0.0.0.0  (anúncio não carrega)
+                                      │ não ──► está no cache? ── sim ─► responde
+                                      │                         └─ não ─► pergunta ao 1.1.1.1 ──► resposta
+ "IP de google.com?"     ◄───────────┘                                    (guarda no cache)
+
+ O tráfego de verdade (vídeo, páginas, downloads) NÃO passa pelo ESP32.
+```
+
+Para a rede toda usar o ESP32, configura-se o **DNS do DHCP do roteador** para o IP dele
+(veja [docs/roteador.md](docs/roteador.md)). Detalhes internos em [docs/arquitetura.md](docs/arquitetura.md).
+
+## O que você precisa
+
+| Item | Detalhe |
+|---|---|
+| Placa | Qualquer **ESP32** com **4 MB de flash** (testado em ESP32 DevKit com chip ESP32-D0WD-V3) |
+| Cabo | USB com dados (não só carga) |
+| Rede | WiFi **2,4 GHz** com acesso ao roteador para alterar o DNS do DHCP |
+| Software | [PlatformIO](https://platformio.org/) (extensão do VS Code ou `pip install platformio`) |
+
+> Chips ESP32-S2/S3/C3 não foram testados. O projeto usa o core Arduino-ESP32 2.0.x e a partição padrão de 4 MB.
+
+## Instalação rápida
+
+```bash
+git clone https://github.com/macckk/ESP_adsBlock.git
+cd ESP_adsBlock
+
+pio run -t upload          # compila e grava (o PlatformIO acha a porta sozinho)
+pio device monitor         # opcional: acompanhar a saída serial (115200)
+```
+
+Se houver mais de uma porta serial, indique a certa:
+
+```bash
+pio run -t upload --upload-port COM6            # Windows
+pio run -t upload --upload-port /dev/ttyUSB0    # Linux
+```
+
+Se a gravação travar em `Connecting...`, segure o botão **BOOT** da placa até começar a gravar.
+Mais dicas em [docs/solucao-de-problemas.md](docs/solucao-de-problemas.md).
+
+## Configurar o WiFi
+
+1. Após gravar, o ESP32 cria a rede WiFi **`ADS-Block-Setup`** (sem senha).
+2. Conecte nela pelo celular ou PC. O portal abre sozinho; se não abrir, acesse `http://192.168.4.1`.
+3. Toque em **Configure WiFi**, escolha a sua rede, digite a senha e salve.
+4. O ESP32 reinicia e conecta. O **IP** dele aparece no monitor serial e na lista de aparelhos do roteador.
+5. Abra `http://<ip-do-esp32>/` para ver o painel.
+
+O portal fecha após 5 minutos sem configuração e o ESP32 reinicia para tentar de novo.
+
+**Trocar de rede depois:** ligue o ESP32 **segurando o botão BOOT (GPIO0) por 3 segundos**. Isso apaga o WiFi
+salvo e abre o portal novamente. A lista de bloqueio e o histórico são preservados.
+
+## Colocar o roteador para usar o ESP32
+
+1. **Reserve o IP** do ESP32 no DHCP do roteador (para ele nunca mudar).
+2. Configure o **DNS primário do DHCP** do roteador com o IP do ESP32 (deixe o secundário vazio).
+3. Renove o DHCP nos aparelhos (religue o WiFi) e abra o painel para ver as consultas chegando.
+
+Passo a passo completo, com exemplo, como desfazer e armadilhas comuns (DNS seguro do Chrome, iCloud Private
+Relay, antivírus): [docs/roteador.md](docs/roteador.md).
+
+> ⚠️ Se o ESP32 for desligado, os aparelhos que usam o DNS dele ficam **sem resolver nomes**. Mantenha-o em uma
+> tomada confiável e saiba como desfazer a configuração no roteador.
+
+## Usando o painel web
+
+Abra `http://<ip-do-esp32>/`.
+
+| Área | Para que serve |
+|---|---|
+| Cartões do topo | Consultas, bloqueadas, cache, tamanho da lista, tempo de resposta |
+| **Clientes** | Quem consulta. Use **Nomear** para dar um nome ao aparelho |
+| **Últimos bloqueados** | O que foi bloqueado agora. **Liberar** adiciona o domínio aos permitidos |
+| **Histórico por dia** | Resumo de cada dia; clique no dia para o detalhe; baixe em CSV |
+| **Bloquear domínio** | Sua lista própria de bloqueios |
+| **Domínios permitidos** | Domínios que nunca são bloqueados (nem os subdomínios) |
+| **Lista grande (hosts)** | Baixar/atualizar a lista (URL editável). Leva ~40 s; o DNS continua funcionando |
+| **Histórico e sistema** | Salvar agora, limpar, hora, flash livre, memória, motivo do último reinício |
+
+Todos os endpoints HTTP estão em [docs/interface-web.md](docs/interface-web.md).
+
+**Quando um site ou app quebrar:** abra o painel, veja **Últimos bloqueados** e clique em **Liberar** no domínio
+que causou o problema.
+
+## Limitações
+
+- **Só DNS:** não bloqueia anúncios servidos do mesmo domínio do conteúdo (como os do YouTube).
+- **DNS próprio nos aparelhos:** navegadores/apps com DNS-sobre-HTTPS (DoH), iCloud Private Relay, VPNs e
+  aparelhos com DNS fixo (ex.: `8.8.8.8`) ignoram o ESP32.
+- **Só IPv4 no upstream e só UDP:** não há DNS sobre TCP; respostas muito grandes dependem do cliente repetir em UDP.
+- **Lista grande:** limite prático de **~100 mil domínios** (as listas "extended" da StevenBlack, maiores, falham
+  com "flash cheia"). A lista guarda *hashes* de 32 bits, então há uma chance mínima (da ordem de 4 em 100 mil
+  consultas) de bloquear um domínio legítimo por colisão; use **Permitir** se acontecer.
+- **Ponto único de falha:** ESP32 desligado = sem DNS para quem o usa (veja [docs/roteador.md](docs/roteador.md)).
+- **Firmware quase cheio:** o programa ocupa ~89% da partição de aplicação (~1,3 MB). Recursos novos exigem
+  otimizar ou usar outra tabela de partições.
+- **Interface sem acentos:** os textos da página foram escritos sem acentuação.
+- **Código-fonte único:** `src/main.cpp` (~1400 linhas) ainda não foi separado em módulos.
+
+## Segurança e privacidade
+
+- **O painel não tem senha.** Qualquer pessoa na sua rede local pode ver e alterar as listas. Use apenas em
+  rede de confiança.
+- **Nunca exponha as portas 53 ou 80 do ESP32 na internet** (redirecionamento de portas): isso criaria um
+  resolvedor DNS aberto, abusável para ataques.
+- **O download da lista via HTTPS não valida o certificado** (o ESP32 não traz certificados raiz). Alguém com
+  controle da sua rede poderia entregar uma lista adulterada. Para uma lista pública isso é aceitável, mas
+  esteja ciente.
+- O encaminhamento ao DNS de origem é **UDP simples**, sem DNSSEC/DoT/DoH, com IDs de transação sequenciais.
+- **Privacidade:** o ESP32 guarda, na própria flash, quais aparelhos pediram quais domínios bloqueados (últimos 50
+  e os 50 mais bloqueados de cada dia, por 60 dias). Nada é enviado para fora, mas o dono da rede enxerga o
+  histórico de todos os aparelhos. Avise quem usa a rede.
+- Nomes de domínio recebidos são filtrados (`a-z 0-9 . - _`) antes de irem para a página ou para arquivos.
+
+## Desempenho
+
+Medido em um ESP32-D0WD-V3 (240 MHz), WiFi a -60 dBm:
+
+| Operação | Tempo dentro do ESP32 |
+|---|---|
+| Domínio bloqueado | ~3 ms |
+| Resposta do cache | ~2 ms |
+| Encaminhada ao `1.1.1.1` (ida e volta) | ~30 a 60 ms |
+| Atualizar a lista de 80 mil domínios | ~40 s (DNS segue funcionando) |
+
+RAM: ~21% usada pelo programa; memória livre típica ~180 KB (mínimo ~92 KB durante a atualização da lista).
+
+## Estrutura do repositório
+
+```
+.
+├── README.md / README.en.md      Este arquivo (pt-BR e inglês)
+├── platformio.ini                Configuração de build (placa, bibliotecas, sistema de arquivos)
+├── src/main.cpp                  Todo o firmware
+├── tools/dns_query.py            Ferramenta de linha de comando para testar o DNS do ESP32
+├── docs/
+│   ├── arquitetura.md            Como o firmware funciona por dentro
+│   ├── interface-web.md          Painel e endpoints HTTP
+│   ├── roteador.md               Guia de configuração do roteador
+│   └── solucao-de-problemas.md   Perguntas frequentes e erros comuns
+├── CONTRIBUTING.md               Como contribuir
+└── LICENSE                       MIT
+```
+
+## Documentação
+
+- [Arquitetura e decisões de projeto](docs/arquitetura.md)
+- [Painel web e API HTTP](docs/interface-web.md)
+- [Configurar o roteador](docs/roteador.md)
+- [Solução de problemas](docs/solucao-de-problemas.md)
+- [Como contribuir](CONTRIBUTING.md)
+
+## Contribuindo
+
+Contribuições são bem-vindas: correções, testes em outras placas e roteadores, tradução da interface, melhorias
+de desempenho e novos recursos. Leia o [CONTRIBUTING.md](CONTRIBUTING.md). Algumas ideias estão na seção
+"Ideias" de [docs/arquitetura.md](docs/arquitetura.md#ideias-e-próximos-passos).
+
+## Licença e créditos
+
+Distribuído sob a licença **MIT**; veja [LICENSE](LICENSE).
+
+Construído com:
+- [Arduino-ESP32](https://github.com/espressif/arduino-esp32) (LGPL-2.1) e [PlatformIO](https://platformio.org/)
+- [WiFiManager](https://github.com/tzapu/WiFiManager) de tzapu (MIT)
+- [StevenBlack/hosts](https://github.com/StevenBlack/hosts) (MIT): lista usada por padrão, **baixada em tempo de
+  execução e não distribuída neste repositório**. Respeite a licença de qualquer lista que você usar.
+- Inspirado no [Pi-hole](https://pi-hole.net/).
