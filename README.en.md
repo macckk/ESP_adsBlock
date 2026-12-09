@@ -1,5 +1,8 @@
 # ESP32 ADS Block
 
+<p align="center"><img src="docs/img/esp32-nodemcu.png" alt="ESP32 NodeMCU (DevKit) board used in the project" width="260"></p>
+<p align="center"><sub>Board used in this project: ESP32 NodeMCU (DevKit)</sub></p>
+
 > A network-wide ad and tracker blocker running on a ~US$5 **ESP32**.
 > It acts as a DNS "sinkhole" (the Pi-hole idea) with a WiFi setup portal, a web dashboard, per-day history and
 > blocklist updates done on the chip itself.
@@ -141,7 +144,9 @@ Open `http://<esp32-ip>/`.
 
 ![Dashboard, dark theme](docs/img/painel-escuro.png)
 
-(Screenshots use fictitious IPs, names and network.)
+<img src="docs/img/painel-celular.png" alt="Dashboard on a phone" width="320">
+
+(Phone layout shown above. Screenshots use fictitious IPs, names and network.)
 
 Main areas: summary cards, **Clients** (give devices a name), **Latest blocked** (click
 **Liberar**/Allow on a domain that broke something), **Daily history** (click a day for details, download CSV),

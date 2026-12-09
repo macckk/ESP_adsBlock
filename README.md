@@ -1,5 +1,8 @@
 # ESP32 ADS Block
 
+<p align="center"><img src="docs/img/esp32-nodemcu.png" alt="Placa ESP32 NodeMCU (DevKit) usada no projeto" width="260"></p>
+<p align="center"><sub>Placa usada no projeto: ESP32 NodeMCU (DevKit)</sub></p>
+
 > Bloqueador de anúncios e rastreadores para a rede toda, rodando em um **ESP32** de poucos reais.
 > Funciona como um servidor DNS "sinkhole" (a ideia do Pi-hole), com portal de configuração de WiFi,
 > painel web, histórico por dia e atualização de listas de bloqueio direto no chip.
@@ -164,9 +167,11 @@ Abra `http://<ip-do-esp32>/`.
 
 ![Painel no tema escuro](docs/img/painel-escuro.png)
 
-<details><summary>Tema claro</summary>
+<details><summary>Tema claro e versão para celular</summary>
 
 ![Painel no tema claro](docs/img/painel-claro.png)
+
+<img src="docs/img/painel-celular.png" alt="Painel no celular" width="320">
 
 </details>
 
