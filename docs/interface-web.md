@@ -115,7 +115,7 @@ data,consultas,bloqueadas,percentual_bloqueio
 
 ```csv
 tipo,item,consultas_ou_vezes,bloqueadas
-aparelho,192.168.1.76,912,301
+aparelho,192.168.1.20,912,301
 dominio,ads.exemplo.com,120,
 ```
 
@@ -126,7 +126,7 @@ frequentes; veja [arquitetura](arquitetura.md#histórico-por-dia)); a coluna `bl
 ## Exemplos com curl
 
 ```bash
-IP=192.168.1.83
+IP=192.168.1.50
 
 # Bloquear e liberar domínios
 curl -d "d=rastreador.exemplo.com" http://$IP/add
@@ -134,7 +134,7 @@ curl -d "d=site-que-quebrou.com"   http://$IP/allow
 curl -d "l=b&d=rastreador.exemplo.com" http://$IP/remove
 
 # Dar um nome a um aparelho
-curl -d "ip=192.168.1.76" -d "alias=Celular da Ana" http://$IP/alias
+curl -d "ip=192.168.1.20" -d "alias=Celular da Ana" http://$IP/alias
 
 # Atualizar a lista grande (padrão StevenBlack)
 curl -d "url=https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts" http://$IP/update

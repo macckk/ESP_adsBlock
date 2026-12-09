@@ -5,9 +5,9 @@ Uso:
     python tools/dns_query.py <servidor> <nome> [tipo] [--count N] [--timeout S]
 
 Exemplos:
-    python tools/dns_query.py 192.168.1.83 ads.doubleclick.net
-    python tools/dns_query.py 192.168.1.83 github.com AAAA
-    python tools/dns_query.py 192.168.1.83 x.criteo.com --count 20
+    python tools/dns_query.py 192.168.1.50 ads.doubleclick.net
+    python tools/dns_query.py 192.168.1.50 github.com AAAA
+    python tools/dns_query.py 192.168.1.50 x.criteo.com --count 20
 
 Observacao: alguns antivirus interceptam DNS no PC e respondem sozinhos; confira se o
 contador de consultas do painel do ESP32 sobe. Veja docs/solucao-de-problemas.md.
