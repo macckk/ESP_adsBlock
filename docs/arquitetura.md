@@ -20,6 +20,7 @@ Todo o código está em [`src/main.cpp`](../src/main.cpp).
 - [Painel web](#painel-web)
 - [Constantes ajustáveis](#constantes-ajustáveis)
 - [Lições aprendidas](#lições-aprendidas)
+- [Nome mDNS, atualização automática e CI](#nome-mdns-atualização-automática-e-ci)
 - [Ideias e próximos passos](#ideias-e-próximos-passos)
 
 ## Visão geral
@@ -157,7 +158,11 @@ simultâneas perdia metade dos pacotes. Hoje:
 - **Cache de respostas** (`dcache[48]`, `CACHE_MS = 60 s`): guarda a resposta crua (≤ 512 bytes) só para respostas
   `NOERROR` com pelo menos uma resposta. Ao servir, troca o ID pelo do cliente. **Não respeita o TTL do registro**
   (usa 60 s fixos) e **não guarda respostas negativas** (NXDOMAIN).
-- O **DNS de origem** é uma constante: `UPSTREAM_DNS` (`1.1.1.1`).
+- O **DNS de origem** é um de três provedores (`UP_PRESETS`: Cloudflare, Google, Quad9, cada um com principal e reserva), escolhido no painel
+  e guardado na NVS (`up`). `checkUpstream()` (a cada 500 ms, no `dnsTask`) conta consultas pendentes que estouraram `UPSTREAM_TIMEOUT_MS`;
+  **4 seguidas sem nenhuma resposta** trocam `upIdx` (principal ↔ reserva) e, depois de 5 min na reserva, volta-se ao principal. Qualquer resposta zera a contagem.
+- **Pausa:** `pauseUntil` (`millis()`) faz o `dnsTask` pular `isBlocked` e o NXDOMAIN dos canários; o `loop()` zera o valor ao vencer
+  (a comparação é com sinal de 32 bits, então um valor velho voltaria a valer após ~25 dias de uptime).
 
 O cache só é consultado para domínios **não bloqueados**; alterar as listas vale imediatamente.
 
@@ -186,6 +191,7 @@ frequente e herda `contagem + 1`). Ao gravar, só os **50** mais frequentes vão
 D 20261208            ← data
 T 1523 407            ← total de consultas, bloqueadas
 C 3232235787 912 301  ← aparelho: IP (inteiro de 32 bits), consultas, bloqueios
+H 12 3 40 9 ...       ← 24 pares (consultas, bloqueadas), um por hora local (0h a 23h)
 B 120 ads.exemplo.com ← domínio bloqueado: vezes, nome
 ```
 
@@ -262,7 +268,7 @@ Alterar exige recompilar e regravar.
 
 | Constante | Onde | Padrão | Efeito |
 |---|---|---|---|
-| `UPSTREAM_DNS` | topo | `1.1.1.1` | DNS que recebe as consultas não bloqueadas |
+| `UP_PRESETS` | topo | Cloudflare | Provedores de DNS de origem oferecidos no painel (principal + reserva) |
 | `UPSTREAM_TIMEOUT_MS` | topo | 2000 | Tempo até reaproveitar uma consulta pendente |
 | `DEFAULT_BLOCKLIST` | topo | ~90 domínios | Lista embutida |
 | `RESET_PIN` | topo | 0 (BOOT) | Botão que apaga o WiFi ao ligar |
@@ -302,13 +308,19 @@ em `//<Host>` (defesa de CSRF). Após 5 falhas com cabeçalho `Authorization` h�
 A senha entra pelo `WiFiManagerParameter` do portal (só aparece quando o portal abre), por `POST /setpw`, e é apagada com o WiFi
 (BOOT por 3 s ao ligar). Está em texto na NVS: quem tem acesso físico já pode regravar o chip.
 
+## Nome mDNS, atualização automática e CI
+
+- `MDNS.begin("adsblock")` anuncia `adsblock.local` e o serviço HTTP. Dois ESP32 na mesma rede brigariam pelo nome (o nome é fixo no código).
+- `autoUpdateTick()` (no `loop()`, a cada 30 s): se ligada (`au` na NVS), entre 4h e 4h59 locais, com a última automática (`la`) há mais de 6,5 dias
+  e heap livre ≥ 90 KB, inicia o mesmo `buildTask` da atualização manual. Falhando, adianta o relógio para tentar de novo no dia seguinte.
+- `.github/workflows/build.yml` compila com PlatformIO a cada push/PR.
+
 ## Ideias e próximos passos
 
 Nada disto está implementado; são pontos de partida para contribuições.
 
-- Escolher o DNS de origem (e opcionalmente **DoT/DoH**) pela interface web.
+- **DoT/DoH** para o DNS de origem (hoje o encaminhamento é UDP simples).
 - HTTPS no painel (a senha hoje trafega em HTTP Basic) e senha com hash.
-- Atualização automática agendada da lista grande.
 - Separar `main.cpp` em módulos (`dns`, `lists`, `history`, `web`) e adicionar testes automatizados do analisador
   de DNS e do formato dos arquivos.
 - **OTA** (atualização do firmware pelo WiFi) e tabela de partições que acomode firmware maior.

@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.2.0
+
+- **mDNS:** painel também em `http://adsblock.local/`.
+- **DNS de origem à escolha** (Cloudflare, Google, Quad9) com **reserva automática** após 4 consultas sem resposta; volta ao principal após 5 min.
+- **Pausar o bloqueio** por 10/30 min (e retomar) pelo painel.
+- **Gráfico "Hoje, por hora"** (consultas e bloqueadas); as contagens por hora são gravadas no arquivo do dia (linha `H`).
+- **Atualização semanal automática** da lista grande (opcional, 4h; tenta de novo no dia seguinte se falhar).
+- Cartão do ESP com nome mDNS, tempo ligado e motivo do último reinício.
+- GitHub Actions compilando a cada push e modelos de issue.
+- Firmware: ~92,5% da partição de aplicação (+37 KB, quase todo do mDNS).
+- Testado no ESP32: pausa, troca de DNS (incluindo a reserva com o principal inalcançável), atualização automática completa (87.678 domínios),
+  mDNS (ping `adsblock.local`), persistência do gráfico após reinício. Não testado: o gatilho das 4h em si (o teste usou uma versão sem a restrição de horário).
+
 ## v1.1.0
 
 - **Senha opcional do painel** (usuário `admin`, HTTP Basic): definida no portal de WiFi ou no banner do painel; trocar/remover em *Histórico e sistema*.

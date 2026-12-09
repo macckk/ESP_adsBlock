@@ -1,0 +1,44 @@
+name: Relatar um problema
+description: Algo não funciona como esperado
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Antes de abrir, veja [docs/solucao-de-problemas.md](../blob/main/docs/solucao-de-problemas.md).
+        **Não cole senhas, nome da sua rede WiFi, MAC ou IPs que identifiquem sua casa.**
+  - type: input
+    id: version
+    attributes:
+      label: Versão do firmware (release ou commit)
+      placeholder: v1.2.0
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Placa / chip
+      placeholder: ESP32 DevKit, ESP32-D0WD-V3, 4 MB
+    validations:
+      required: true
+  - type: input
+    id: router
+    attributes:
+      label: Roteador e como o DNS foi configurado
+      placeholder: ZTE H199A, DNS no DHCP
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu e o que você esperava
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Passos para reproduzir
+  - type: textarea
+    id: serial
+    attributes:
+      label: Saída serial / motivo do último reinício (se houver)
+      description: "Painel → Histórico e sistema → \"Último reinício\", ou `pio device monitor` (115200)."
+      render: text

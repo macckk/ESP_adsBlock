@@ -20,7 +20,7 @@ outras placas e roteadores, guias para outras marcas de roteador, tradução, do
 - **Testar** em outras placas ESP32 e outros roteadores e relatar o resultado.
 - **Escrever guias** de roteador para outras marcas em [docs/roteador.md](docs/roteador.md).
 - **Corrigir bugs** (veja as *issues* abertas) e **melhorar a documentação**.
-- Pegar algo da lista de [ideias](docs/arquitetura.md#ideias-e-próximos-passos): autenticação, DoT/DoH, OTA,
+- Pegar algo da lista de [ideias](docs/arquitetura.md#ideias-e-próximos-passos): DoT/DoH, OTA,
   internacionalização, módulos, testes automatizados…
 
 Para mudanças grandes, abra primeiro uma *issue* descrevendo a proposta, para alinhar antes de você investir tempo.
@@ -139,6 +139,8 @@ Se encontrar uma vulnerabilidade (por exemplo, no analisador de pacotes DNS ou n
 pública**; avise o mantenedor de forma privada (use a função de relato privado de vulnerabilidades do GitHub, se
 estiver habilitada, ou o contato do perfil do mantenedor). Limitações já conhecidas (senha só por HTTP Basic, TLS sem
 validação de certificado, DNS sem DNSSEC) estão documentadas no [README](README.md#segurança-e-privacidade).
+
+O GitHub Actions compila o firmware a cada push e pull request (`.github/workflows/build.yml`); um PR precisa passar nessa compilação.
 
 ## Atualizando o firmware pré-compilado
 

@@ -39,6 +39,15 @@ Os contadores são gravados na flash a cada 10 min e sobrevivem a reinícios; **
 Os 50 domínios bloqueados mais recentes, **sem repetição**, o mais novo primeiro. Cada item mostra quantas vezes foi
 bloqueado e **qual aparelho pediu por último**. O botão **Liberar** adiciona o domínio à lista de permitidos.
 
+### Pausar bloqueio e gráfico de hoje
+Logo abaixo dos cartões: **Pausar 10 min / 30 min** (durante a pausa nada é bloqueado e o painel mostra *Retomar agora*) e o gráfico
+**Hoje, por hora** (barra clara = consultas, vermelho = bloqueadas, contorno = hora atual). O gráfico só aparece depois que o relógio (NTP) sincroniza.
+Pausar não limpa o cache dos aparelhos: um `0.0.0.0` já recebido pode durar até 60 s no aparelho.
+
+### DNS de origem
+Escolha entre Cloudflare (`1.1.1.1`/`1.0.0.1`), Google (`8.8.8.8`/`8.8.4.4`) e Quad9 (`9.9.9.9`/`149.112.112.112`). Se o servidor em uso não responder
+a 4 consultas seguidas, o ESP32 passa para o outro (e o painel avisa); depois de 5 minutos tenta o principal de novo. A escolha é guardada na NVS.
+
 ### Histórico por dia
 Tabela dos últimos 30 dias salvos (consultas, bloqueadas, %); o dia de hoje é atualizado em tempo real. Clique na data
 para a **página do dia**: aparelhos (consultas e bloqueios) e os domínios mais bloqueados. Há links para baixar CSV.
@@ -82,6 +91,9 @@ Os formulários da página usam estes endpoints; dá para chamá-los por script.
 | POST | `/save` | — | Grava estado e dia corrente na flash | 303 → `/` |
 | POST | `/clear` | — | Limpa últimos bloqueados e contadores de clientes | 303 → `/` |
 | POST | `/clearhist` | — | Apaga o histórico diário da flash | 303 → `/` |
+| POST | `/pause` | `m=0..120` (minutos; 0 retoma) | Pausa o bloqueio (e o NXDOMAIN dos canários de DoH) | 303 → `/` |
+| POST | `/upstream` | `p=0..2` (0 Cloudflare, 1 Google, 2 Quad9) | Escolhe o DNS de origem e volta ao servidor principal | 303 → `/` |
+| POST | `/autoupd` | `on=1` ou `on=0` | Liga/desliga a atualização semanal da lista (4h) | 303 → `/` |
 | POST | `/setpw` | `pw=senha` (6–32) ou `rm=1` | Define/troca ou remove a senha do painel | 303 → `/` / 400 (tamanho inválido) |
 
 Corpo dos POST: `application/x-www-form-urlencoded`. Domínios são validados: de 4 a 200 caracteres, só

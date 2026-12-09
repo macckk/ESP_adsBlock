@@ -44,6 +44,9 @@ Only tiny **DNS queries** go through the ESP32 — not your video, downloads or 
 - Built-in list of ~90 common ad/tracker domains (works out of the box).
 - **DoH mitigation:** blocks the hostnames of major DNS-over-HTTPS providers (`dns.google`, `cloudflare-dns.com`, `dns.quad9.net`…) and answers NXDOMAIN to the Firefox and iCloud Private Relay "canary" names so they turn DoH off on this network (see limitations).
 - **Optional dashboard password** (user `admin`), set in the WiFi portal or in the dashboard.
+- **Name on the network:** the dashboard also opens at `http://adsblock.local/` (mDNS).
+- **Choice of upstream DNS** (Cloudflare, Google or Quad9) with **automatic failover** to the secondary server.
+- **Per-hour chart for today**, **pause blocking** for 10/30 min, and optional **weekly automatic list update** (4 am).
 - **Optional large list** (default: [StevenBlack/hosts](https://github.com/StevenBlack/hosts), ~80k domains),
   downloaded by the ESP32 itself in ~40 s and stored in flash as sorted 32-bit hashes.
 - Blocking a domain also blocks all its subdomains.
@@ -148,7 +151,7 @@ Open `http://<esp32-ip>/`.
 
 <img src="docs/img/painel-celular.png" alt="Dashboard on a phone" width="320">
 
-(Phone layout shown above. Screenshots use fictitious IPs, names and network.)
+(Phone layout shown above. Screenshots use fictitious IPs, names and network; counters and the chart are illustrative.)
 
 Main areas: summary cards, **Clients** (give devices a name), **Latest blocked** (click
 **Liberar**/Allow on a domain that broke something), **Daily history** (click a day for details, download CSV),
@@ -167,7 +170,7 @@ clear, time, free flash, memory, last reset reason). All HTTP endpoints are in
 - **Large list limit ≈ 100k domains** (flash space). Entries are 32-bit hashes, so there is a tiny false-positive
   chance (order of 4 in 100,000 lookups); use the allowlist if it happens.
 - **Single point of failure** for the devices that use it.
-- Firmware uses ~90% of the application partition; new features need optimization or a different partition table.
+- Firmware uses ~93% of the application partition; new features need optimization or a different partition table.
 - Single source file (`src/main.cpp`, ~1500 lines); UI strings are Portuguese-only.
 
 ## Security and privacy

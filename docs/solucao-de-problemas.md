@@ -7,6 +7,7 @@
 - [O painel não abre](#o-painel-não-abre)
 - [Os aparelhos não usam o ESP32](#os-aparelhos-não-usam-o-esp32)
 - [Um site ou app parou de funcionar](#um-site-ou-app-parou-de-funcionar)
+- [O DNS de origem está "na reserva"](#o-dns-de-origem-está-na-reserva)
 - [Esqueci a senha do painel](#esqueci-a-senha-do-painel)
 - [Ainda aparecem anúncios](#ainda-aparecem-anúncios)
 - [O teste com nslookup mostra IP real para um domínio que deveria estar bloqueado](#o-teste-com-nslookup-mostra-ip-real-para-um-domínio-que-deveria-estar-bloqueado)
@@ -64,6 +65,7 @@ Monitor serial (`Conectado. Use este IP como DNS: ...`), ou a lista de aparelhos
 2. `ping <ip-do-esp32>`. Se responde ao ping mas a página não abre, o ESP32 pode estar ocupado ou reiniciando:
    espere alguns segundos. Se persistir, veja [O ESP32 reinicia sozinho](#o-esp32-reinicia-sozinho).
 3. Use `http://` (não `https://`): o painel não tem TLS.
+4. `adsblock.local` não abre? Use o IP. O nome depende de mDNS (Windows 10+, macOS, iOS e a maioria dos Linux); alguns Android e redes com isolamento de clientes não resolvem.
 4. O IP mudou? Reserve o IP no roteador ([guia](roteador.md#passo-1-fixar-o-ip-do-esp32)).
 
 ## Os aparelhos não usam o ESP32
@@ -83,6 +85,11 @@ Foi provavelmente um domínio bloqueado que era necessário (login social, link 
 3. Repita se necessário. Um site pode precisar de mais de um domínio.
 
 Se o problema sumir ao **desligar o roteador do ESP32** (voltando o DNS ao automático), confirma-se que é bloqueio.
+
+## O DNS de origem está "na reserva"
+
+O painel avisa em **DNS de origem** quando o servidor principal parou de responder a 4 consultas seguidas e o ESP32 passou para a reserva.
+Ele tenta o principal de novo a cada 5 minutos. Se o aviso volta sempre, o provedor pode estar bloqueado na sua rede: escolha outro na mesma caixa.
 
 ## Esqueci a senha do painel
 

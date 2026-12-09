@@ -60,12 +60,17 @@ downloads ou páginas, **a navegação não fica mais lenta**. Os dados continua
 - Servidor DNS com **cache** (60 s) e encaminhamento **assíncrono** (várias consultas ao mesmo tempo).
 - Horário pela internet (NTP, fuso de Brasília).
 - **Senha do painel** (opcional): usuário `admin`, definida no portal de WiFi ou no próprio painel.
+- **Nome na rede:** o painel abre também em `http://adsblock.local/` (mDNS), sem precisar descobrir o IP.
+- **DNS de origem à escolha** (Cloudflare, Google ou Quad9) com **reserva automática**: se o servidor em uso ficar mudo, o ESP32 troca sozinho para o outro.
 
 **Painel web (porta 80)**
 - Cartões com consultas, bloqueadas (%), cache, tamanho da lista e tempos de resposta.
 - **Clientes**: quem está consultando (IP, nome automático ou dado por você, consultas e bloqueios).
 - **Últimos bloqueados**: sem repetição, com contagem e o aparelho que pediu, e botão **Liberar** em cada um.
 - **Histórico por dia** salvo na flash (60 dias), com página de detalhe e **exportação CSV**.
+- **Gráfico de hoje, por hora** (consultas e bloqueios), guardado junto do histórico.
+- **Pausa do bloqueio** por 10 ou 30 minutos com um clique, para testar um site que quebrou.
+- **Atualização automática** semanal da lista grande (às 4h), opcional.
 - Informações do hardware: chip, flash, RAM, WiFi, MAC, firmware, temperatura, motivo do último reinício.
 - Tema claro/escuro, layout em 2 colunas, responsivo (celular, tablet, desktop).
 
@@ -144,7 +149,7 @@ Mais dicas em [docs/solucao-de-problemas.md](docs/solucao-de-problemas.md).
 2. Conecte nela pelo celular ou PC. O portal abre sozinho; se não abrir, acesse `http://192.168.4.1`.
 3. Toque em **Configure WiFi**, escolha a sua rede, digite a senha e salve.
 4. O ESP32 reinicia e conecta. O **IP** dele aparece no monitor serial e na lista de aparelhos do roteador.
-5. Abra `http://<ip-do-esp32>/` para ver o painel.
+5. Abra `http://adsblock.local/` (ou `http://<ip-do-esp32>/`) para ver o painel. O nome `.local` funciona no Windows 10+, macOS, iOS e na maioria dos Linux; em alguns Android use o IP.
 
 O portal fecha após 5 minutos sem configuração e o ESP32 reinicia para tentar de novo.
 
@@ -177,17 +182,20 @@ Abra `http://<ip-do-esp32>/`.
 
 </details>
 
-> Capturas com IPs, nomes e rede fictícios.
+> Capturas com IPs, nomes e rede fictícios; os contadores e o gráfico são **ilustrativos**.
 
 | Área | Para que serve |
 |---|---|
 | Cartões do topo | Consultas, bloqueadas, cache, tamanho da lista, tempo de resposta |
+| **Pausar bloqueio** | Desliga o bloqueio por 10/30 min (ou retoma na hora) |
+| **Hoje, por hora** | Gráfico de consultas e bloqueios de cada hora do dia |
+| **DNS de origem** | Escolhe Cloudflare/Google/Quad9; mostra se está na reserva |
 | **Clientes** | Quem consulta. Use **Nomear** para dar um nome ao aparelho |
 | **Últimos bloqueados** | O que foi bloqueado agora. **Liberar** adiciona o domínio aos permitidos |
 | **Histórico por dia** | Resumo de cada dia; clique no dia para o detalhe; baixe em CSV |
 | **Bloquear domínio** | Sua lista própria de bloqueios |
 | **Domínios permitidos** | Domínios que nunca são bloqueados (nem os subdomínios) |
-| **Lista grande (hosts)** | Baixar/atualizar a lista (URL editável). Leva ~40 s; o DNS continua funcionando |
+| **Lista grande (hosts)** | Baixar/atualizar a lista (URL editável) e ligar a atualização semanal. Leva ~40 s; o DNS continua funcionando |
 | **Histórico e sistema** | Salvar agora, limpar, hora, flash livre, memória, motivo do último reinício |
 
 Todos os endpoints HTTP estão em [docs/interface-web.md](docs/interface-web.md).
@@ -206,7 +214,7 @@ que causou o problema.
   com "flash cheia"). A lista guarda *hashes* de 32 bits, então há uma chance mínima (da ordem de 4 em 100 mil
   consultas) de bloquear um domínio legítimo por colisão; use **Permitir** se acontecer.
 - **Ponto único de falha:** ESP32 desligado = sem DNS para quem o usa (veja [docs/roteador.md](docs/roteador.md)).
-- **Firmware quase cheio:** o programa ocupa ~90% da partição de aplicação (~1,3 MB). Recursos novos exigem
+- **Firmware quase cheio:** o programa ocupa ~93% da partição de aplicação (~1,3 MB). Recursos novos exigem
   otimizar ou usar outra tabela de partições.
 - **Interface sem acentos:** os textos da página foram escritos sem acentuação.
 - **Código-fonte único:** `src/main.cpp` (~1500 linhas) ainda não foi separado em módulos.
@@ -258,8 +266,10 @@ RAM: ~21% usada pelo programa; memória livre típica ~180 KB (mínimo ~92 KB du
 │   ├── interface-web.md          Painel e endpoints HTTP
 │   ├── roteador.md               Guia de configuração do roteador
 │   ├── solucao-de-problemas.md   Perguntas frequentes e erros comuns
-│   └── img/                      Capturas do painel (dados fictícios)
+│   └── img/                      Capturas do painel (dados fictícios) e foto da placa
 ├── CONTRIBUTING.md               Como contribuir
+├── CHANGELOG.md                  Histórico de versões
+├── .github/                      CI (compila a cada push) e modelos de issue
 └── LICENSE                       MIT
 ```
 

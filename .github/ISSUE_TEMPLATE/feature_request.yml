@@ -1,0 +1,19 @@
+name: Sugerir uma melhoria
+description: Ideia de recurso novo
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: O que você gostaria que o projeto fizesse?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Para que serve / qual problema resolve
+  - type: markdown
+    attributes:
+      value: |
+        Lembrete: o firmware já ocupa ~92% da partição de aplicação e o DNS roda em um núcleo dedicado.
+        Ideias que adicionam código ou trabalho por consulta precisam justificar esse custo.

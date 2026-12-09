@@ -6,6 +6,7 @@
 #include <WebServer.h>
 #include <WiFiManager.h>
 #include <Preferences.h>
+#include <ESPmDNS.h>
 #include <LittleFS.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
@@ -15,7 +16,6 @@
 #include <unordered_set>
 #include <string>
 
-static const IPAddress UPSTREAM_DNS(1, 1, 1, 1);
 static const uint16_t DNS_PORT = 53;
 static const uint32_t UPSTREAM_TIMEOUT_MS = 2000;
 static const int RESET_PIN = 0;  // botão BOOT: segure 3s no boot para apagar o WiFi salvo
@@ -94,6 +94,40 @@ static bool authOK() {
 }
 typedef void (*Handler)();
 static WebServer::THandlerFunction guard(Handler h) { return [h]() { if (authOK()) h(); }; }
+
+// ---------- Configuracoes (NVS) ----------
+// DNS de origem: servidor principal e reserva de cada provedor. Se o ativo ficar mudo, o ESP32 troca para o outro.
+struct UpPreset { const char *name; IPAddress a, b; };
+static const UpPreset UP_PRESETS[] = {
+    {"Cloudflare", IPAddress(1, 1, 1, 1), IPAddress(1, 0, 0, 1)},
+    {"Google", IPAddress(8, 8, 8, 8), IPAddress(8, 8, 4, 4)},
+    {"Quad9", IPAddress(9, 9, 9, 9), IPAddress(149, 112, 112, 112)},
+};
+static const int N_PRESETS = sizeof(UP_PRESETS) / sizeof(UP_PRESETS[0]);
+static uint8_t upPreset = 0;               // provedor escolhido
+static volatile uint8_t upIdx = 0;         // 0 = principal, 1 = reserva (em uso)
+static volatile uint8_t upFails = 0;       // timeouts seguidos do servidor em uso
+static volatile uint32_t upSwitchedAt = 0;
+static bool autoUpd = false;               // atualizacao semanal da lista grande (4h)
+static uint32_t lastAuto = 0;              // epoch da ultima atualizacao automatica
+static volatile uint32_t pauseUntil = 0;   // millis() ate quando o bloqueio esta pausado (0 = ativo)
+static void loadSettings() {
+  Preferences p;
+  p.begin("adsb", true);
+  upPreset = p.getUChar("up", 0);
+  if (upPreset >= N_PRESETS) upPreset = 0;
+  autoUpd = p.getBool("au", false);
+  lastAuto = p.getUInt("la", 0);
+  p.end();
+}
+static void saveSetting(const char *key, uint32_t v) {
+  Preferences p;
+  p.begin("adsb", false);
+  p.putUInt(key, v);
+  p.end();
+}
+static IPAddress upstreamIP() { return upIdx ? UP_PRESETS[upPreset].b : UP_PRESETS[upPreset].a; }
+static bool isPaused() { uint32_t u = pauseUntil; return u && (int32_t)(millis() - u) < 0; }
 static uint32_t statTotal = 0, statBlocked = 0;
 // Ultimos dominios bloqueados, sem repeticao (A e AAAA contam como uma so), mais recente no fim.
 struct Recent { std::string name; uint32_t count; uint32_t ip; };  // ip = ultimo cliente que pediu
@@ -688,7 +722,7 @@ static void forward(IPAddress ip, uint16_t port, uint8_t *q, int len, uint32_t k
   uint8_t out[512];
   memcpy(out, q, len);
   out[0] = p->uid >> 8; out[1] = p->uid & 0xFF;
-  upstream.beginPacket(UPSTREAM_DNS, DNS_PORT);
+  upstream.beginPacket(upstreamIP(), DNS_PORT);
   upstream.write(out, len);
   upstream.endPacket();
 }
@@ -702,6 +736,7 @@ static void pollUpstream() {
     for (auto &x : pend) {
       if (x.used && x.uid == uid) {
         cacheStore(x.key, buf, n);
+        upFails = 0;
         buf[0] = x.oid >> 8; buf[1] = x.oid & 0xFF;
         udp.beginPacket(x.ip, x.port);
         udp.write(buf, n);
@@ -714,6 +749,19 @@ static void pollUpstream() {
   }
 }
 
+// Conta consultas sem resposta do servidor em uso; 4 seguidas = troca para o outro (e volta a tentar o principal depois de 5 min).
+static void checkUpstream() {
+  static uint32_t last = 0;
+  if (millis() - last < 500) return;
+  last = millis();
+  for (auto &x : pend)
+    if (x.used && millis() - x.t > UPSTREAM_TIMEOUT_MS) {
+      x.used = false;
+      if (++upFails >= 4) { upIdx ^= 1; upFails = 0; upSwitchedAt = millis(); Serial.printf("DNS de origem: trocando para %s\n", upstreamIP().toString().c_str()); }
+    }
+  if (upIdx && millis() - upSwitchedAt > 300000) { upIdx = 0; upFails = 0; upSwitchedAt = millis(); }
+}
+
 // ---------- Historico por dia: resumo gravado na flash (/hist/AAAAMMDD.txt, ~2-3 KB por dia) ----------
 static const long TZ_SEC = -3 * 3600;                 // Brasilia
 static const int HIST_DAYS = 60;                      // dias guardados
@@ -721,7 +769,7 @@ static const uint32_t HIST_MIN_FREE = 700UL * 1024;   // a atualizacao da lista 
 
 struct DayClient { uint32_t ip, q, b; };
 struct DayDomain { char name[44]; uint32_t cnt; };
-struct DayStat { char date[9]; uint32_t total, blocked; int ncl, ndom; DayClient cl[24]; DayDomain dom[150]; };
+struct DayStat { char date[9]; uint32_t total, blocked; int ncl, ndom; DayClient cl[24]; DayDomain dom[150]; uint32_t ht[24], hb[24]; };
 static DayStat day;           // dia corrente, na RAM
 static bool dayValid = false; // so conta depois de sincronizar o relogio (NTP)
 
@@ -742,6 +790,10 @@ static void dayNote(uint32_t ip, bool blocked, const std::string &name) {
   xSemaphoreTake(listMtx, portMAX_DELAY);
   day.total++;
   if (blocked) day.blocked++;
+  {
+    int hr = (int)(((int64_t)time(nullptr) + TZ_SEC) / 3600 % 24);
+    if (hr >= 0 && hr < 24) { day.ht[hr]++; if (blocked) day.hb[hr]++; }
+  }
   DayClient *c = nullptr;
   for (int i = 0; i < day.ncl; i++) if (day.cl[i].ip == ip) { c = &day.cl[i]; break; }
   if (!c && day.ncl < 24) { c = &day.cl[day.ncl++]; c->ip = ip; c->q = c->b = 0; }
@@ -761,6 +813,9 @@ static void dayNote(uint32_t ip, bool blocked, const std::string &name) {
 
 static String dayFileText() {  // chamar com listMtx
   String s = String("D ") + day.date + "\nT " + String(day.total) + " " + String(day.blocked) + "\n";
+  s += "H";
+  for (int i = 0; i < 24; i++) s += " " + String(day.ht[i]) + " " + String(day.hb[i]);
+  s += "\n";
   for (int i = 0; i < day.ncl; i++) s += "C " + String(day.cl[i].ip) + " " + String(day.cl[i].q) + " " + String(day.cl[i].b) + "\n";
   int idx[150];
   for (int i = 0; i < day.ndom; i++) idx[i] = i;
@@ -792,6 +847,14 @@ static void parseDay(const String &body, DayStat &o) {
     unsigned a = 0, b = 0, c = 0;
     char nm[48];
     if (line.startsWith("T ") && sscanf(line.c_str() + 2, "%u %u", &a, &b) == 2) { o.total = a; o.blocked = b; }
+    else if (line.startsWith("H ")) {
+      const char *q = line.c_str() + 1;
+      for (int i = 0; i < 24; i++) {
+        int used = 0; unsigned x = 0, y = 0;
+        if (sscanf(q, "%u %u%n", &x, &y, &used) != 2) break;
+        o.ht[i] = x; o.hb[i] = y; q += used;
+      }
+    }
     else if (line.startsWith("C ") && o.ncl < 24 && sscanf(line.c_str() + 2, "%u %u %u", &a, &b, &c) == 3) { o.cl[o.ncl].ip = a; o.cl[o.ncl].q = b; o.cl[o.ncl].b = c; o.ncl++; }
     else if (line.startsWith("B ") && o.ndom < 150 && sscanf(line.c_str() + 2, "%u %43s", &a, nm) == 2) { strlcpy(o.dom[o.ndom].name, nm, sizeof(o.dom[0].name)); o.dom[o.ndom].cnt = a; o.ndom++; }
   }
@@ -870,6 +933,7 @@ static void dnsTask(void *) {
   static uint8_t buf[512];
   for (;;) {
     pollUpstream();
+    checkUpstream();
     int len = udp.parsePacket();
     if (len <= 0) { delay(1); continue; }
     if (len > (int)sizeof(buf)) { udp.flush(); continue; }
@@ -881,8 +945,9 @@ static void dnsTask(void *) {
     if (qEnd < 0) continue;
     statTotal++;
     uint32_t t0 = micros();
-    bool nx = isCanary(name);
-    if (nx || isBlocked(name)) {
+    bool paused = isPaused();
+    bool nx = !paused && isCanary(name);
+    if (nx || (!paused && isBlocked(name))) {
       statBlocked++;
       xSemaphoreTake(listMtx, portMAX_DELAY);
       uint32_t cnt = 1;
@@ -965,6 +1030,9 @@ input{font:inherit;font-size:14px;padding:6px 9px;border-radius:8px;border:1px s
 footer{font-size:12px;color:var(--mut);text-align:center;padding:8px}
 .hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .esp{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:8px 12px;font-size:12px;margin-left:auto}
+.ch{width:100%;height:90px;display:block}
+.ct{fill:var(--ac);opacity:.35}.cb{fill:var(--bad)}.cur{stroke:var(--ac);stroke-width:.6}
+.hx{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin-top:2px}
 .kv{display:grid;grid-template-columns:repeat(3,auto auto);gap:2px 10px;margin-top:4px}
 .kv span{color:var(--mut)}
 .kv b{font-weight:500;white-space:nowrap}
@@ -998,6 +1066,14 @@ static const char *resetWhy() {
   }
 }
 
+static String uptimeStr() {
+  uint32_t sec = (uint32_t)(esp_timer_get_time() / 1000000);
+  uint32_t d = sec / 86400, h = sec / 3600 % 24, m = sec / 60 % 60;
+  if (d) return String(d) + "d " + String(h) + "h";
+  if (h) return String(h) + "h " + String(m) + "min";
+  return String(m) + "min";
+}
+
 // Card com os dados do hardware/firmware, mostrado no topo da pagina.
 static String espCard() {
   uint32_t rev = ESP.getChipRevision();
@@ -1011,12 +1087,38 @@ static String espCard() {
              "<span>WiFi</span><b>" + WiFi.SSID() + " &middot; " + String(WiFi.RSSI()) + " dBm</b>"
              "<span>MAC</span><b>" + WiFi.macAddress() + "</b>"
              "<span>Firmware</span><b>" + String(sk / 1024) + " de " + String(fr / 1024) + " KB (" + String(100.0 * sk / fr, 0) + "%)</b>"
-             "<span>Temp.</span><b>" + String(temperatureRead(), 0) + " &deg;C</b></div></div>";
+             "<span>Temp.</span><b>" + String(temperatureRead(), 0) + " &deg;C</b>"
+             "<span>Nome</span><b>adsblock.local</b>"
+             "<span>Ativo</span><b>" + uptimeStr() + "</b>"
+             "<span>Reinicio</span><b>" + String(resetWhy()) + "</b></div></div>";
   return s;
 }
 
 static void flushChunk(String &h, bool force = false) {
   if (force || h.length() > 1200) { web.sendContent(h); h = ""; }
+}
+
+static String autoTimeStr() {
+  time_t t = lastAuto;
+  struct tm tmv;
+  localtime_r(&t, &tmv);
+  char b[24];
+  strftime(b, sizeof(b), "%d/%m/%Y %H:%M", &tmv);
+  return String(b);
+}
+
+static String hourChart(const uint32_t *ht, const uint32_t *hb, int cur) {
+  uint32_t mx = 1;
+  for (int i = 0; i < 24; i++) if (ht[i] > mx) mx = ht[i];
+  String s = "<svg class=ch viewBox='0 0 240 60' preserveAspectRatio=none role=img aria-label='Consultas por hora'>";
+  for (int i = 0; i < 24; i++) {
+    float a = ht[i] * 56.0f / mx, b = hb[i] * 56.0f / mx;
+    s += "<g><title>" + String(i) + "h: " + String(ht[i]) + " consultas, " + String(hb[i]) + " bloqueadas</title>"
+         "<rect class='ct" + String(i == cur ? " cur" : "") + "' x=" + String(i * 10 + 1) + " y=" + String(58 - a, 1) + " width=8 height=" + String(a, 1) + " />"
+         "<rect class=cb x=" + String(i * 10 + 1) + " y=" + String(58 - b, 1) + " width=8 height=" + String(b, 1) + " /></g>";
+  }
+  s += "</svg><div class=hx><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>";
+  return s;
 }
 
 static void handleRoot() {
@@ -1080,6 +1182,26 @@ static void handleRoot() {
        "<div class=stat><b>" + String((unsigned)ramCount + bigCount) + "</b><span>dominios na lista</span></div>"
        "<div class=stat><b>" + String(avgBlockedUs / 1000, 1) + " ms</b><span>tempo de bloqueio &middot; encaminhada " +
        String(avgFwdUs / 1000, 0) + " ms</span></div></div>";
+  {  // pausa do bloqueio
+    uint32_t pu = pauseUntil;
+    if (isPaused())
+      h += "<section style='border-color:var(--bad)'><div class=row style='margin:0;align-items:center'><b>Bloqueio PAUSADO</b>"
+           "<span class='mut grow'>volta em ~" + String((pu - millis()) / 60000 + 1) + " min</span>"
+           "<form method=post action=/pause><input type=hidden name=m value=0><button class=p>Retomar agora</button></form></div></section>";
+    else
+      h += "<div class=row style='align-items:center'><span class=mut>Bloqueio ativo</span>"
+           "<form method=post action=/pause><input type=hidden name=m value=10><button>Pausar 10 min</button></form>"
+           "<form method=post action=/pause><input type=hidden name=m value=30><button>Pausar 30 min</button></form></div>";
+  }
+  if (dayValid) {  // grafico de hoje, por hora
+    uint32_t hT[24], hB[24];
+    xSemaphoreTake(listMtx, portMAX_DELAY);
+    memcpy(hT, day.ht, sizeof(hT)); memcpy(hB, day.hb, sizeof(hB));
+    xSemaphoreGive(listMtx);
+    int curH = (int)(((int64_t)nowT + TZ_SEC) / 3600 % 24);
+    h += "<section><h2>Hoje, por hora</h2>" + hourChart(hT, hB, curH) +
+         "<p class=note style='margin:6px 0 0'>Barra clara: consultas. Vermelho: bloqueadas. Contorno: hora atual.</p></section>";
+  }
   flushChunk(h, true);
 
   // ---- clientes ----
@@ -1158,6 +1280,18 @@ static void handleRoot() {
   h += "</ul></section>";
   flushChunk(h, true);
 
+  // ---- DNS de origem ----
+  {
+    String o;
+    for (int i = 0; i < N_PRESETS; i++)
+      o += String("<option value=") + i + (i == upPreset ? " selected" : "") + ">" + UP_PRESETS[i].name + " (" +
+           UP_PRESETS[i].a.toString() + " / " + UP_PRESETS[i].b.toString() + ")</option>";
+    h += "<details id=up><summary>DNS de origem</summary><p class='" + String(upIdx ? "bad" : "ok") + "'>Em uso: " + upstreamIP().toString() +
+         (upIdx ? " (reserva: o principal parou de responder; volta a tentar em 5 min)" : " (principal)") + "</p>"
+         "<form method=post action=/upstream class=row><select name=p>" + o + "</select><button class=p>Salvar</button></form>"
+         "<p class=note>Para onde vao as consultas que nao sao bloqueadas. Se o servidor em uso ficar mudo, o ESP32 troca sozinho para o outro.</p></details>";
+  }
+
   // ---- lista grande ----
   String st = String(buildStatus);
   bool err = st.startsWith("Erro");
@@ -1165,7 +1299,10 @@ static void handleRoot() {
        "<p class='" + (building ? "busy" : (err ? "bad" : (st.length() ? "ok" : "mut"))) + "'>" + (st.length() ? st : String("Nenhuma atualizacao nesta sessao.")) + "</p>"
        "<form method=post action=/update class=row><input name=url value='" + listUrl + "'>"
        "<button class=p" + (building ? " disabled" : "") + ">Baixar / atualizar</button></form>"
-       "<p class=note>Leva alguns minutos. O DNS continua funcionando durante a atualizacao.</p></details>";
+       "<p class=note>Leva alguns minutos. O DNS continua funcionando durante a atualizacao.</p>"
+       "<form method=post action=/autoupd class=row><input type=hidden name=on value=" + String(autoUpd ? 0 : 1) + ">"
+       "<button>" + String(autoUpd ? "Desativar atualizacao automatica" : "Ativar atualizacao automatica (toda semana, as 4h)") + "</button></form>"
+       + String(autoUpd && lastAuto ? "<p class=note>Ultima automatica: " + autoTimeStr() + "</p>" : "") + "</details>";
 
   // ---- historico e sistema ----
   h += "<details id=sy><summary>Historico e sistema</summary><div class=row>"
@@ -1308,6 +1445,11 @@ static void handleClearHist() {
   web.send(303);
 }
 
+static void startBuild() {
+  buildStatus = "Iniciando...";
+  xTaskCreatePinnedToCore(buildTask, "build", 12288, nullptr, 1, nullptr, 1);
+}
+
 static void handleUpdate() {
   String u = web.arg("url");
   u.trim();
@@ -1315,11 +1457,59 @@ static void handleUpdate() {
     listUrl = u;
     File f = LittleFS.open("/url.txt", "w");
     if (f) { f.print(u); f.close(); }
-    buildStatus = "Iniciando...";
-    xTaskCreatePinnedToCore(buildTask, "build", 12288, nullptr, 1, nullptr, 1);
+    startBuild();
   }
   web.sendHeader("Location", "/");
   web.send(303);
+}
+
+static void handleUpstream() {
+  int v = web.arg("p").toInt();
+  if (v >= 0 && v < N_PRESETS) { upPreset = v; upIdx = 0; upFails = 0; saveSetting("up", v); }
+  web.sendHeader("Location", "/");
+  web.send(303);
+}
+
+static void handlePause() {
+  int m = web.arg("m").toInt();
+  if (m < 0) m = 0;
+  if (m > 120) m = 120;
+  uint32_t u = m ? millis() + (uint32_t)m * 60000UL : 0;
+  if (m && !u) u = 1;
+  pauseUntil = u;
+  web.sendHeader("Location", "/");
+  web.send(303);
+}
+
+static void handleAutoUpd() {
+  autoUpd = web.arg("on") == "1";
+  saveSetting("au", autoUpd ? 1 : 0);
+  web.sendHeader("Location", "/");
+  web.send(303);
+}
+
+// Atualizacao semanal da lista grande, as 4h (horario local). Se falhar, tenta de novo no dia seguinte.
+static void autoUpdateTick() {
+  static uint32_t lastChk = 0;
+  static bool autoRun = false;
+  if (millis() - lastChk < 30000) return;
+  lastChk = millis();
+  time_t now = time(nullptr);
+  if (now < 1700000000) return;
+  if (autoRun && !building) {
+    autoRun = false;
+    if (String(buildStatus).startsWith("Erro")) { lastAuto = (uint32_t)now - 6 * 86400UL; saveSetting("la", lastAuto); }
+  }
+  if (!autoUpd || building || autoRun) return;
+  struct tm tmv;
+  localtime_r(&now, &tmv);
+  if (tmv.tm_hour != 4) return;
+  if (lastAuto && (uint32_t)now - lastAuto < 6 * 86400UL + 12 * 3600UL) return;
+  if (ESP.getFreeHeap() < 90000) return;
+  lastAuto = (uint32_t)now;
+  saveSetting("la", lastAuto);
+  autoRun = true;
+  startBuild();
 }
 
 static void redirectHome() {
@@ -1440,6 +1630,8 @@ void setup() {
 
   bigMtx = xSemaphoreCreateMutex();
   listMtx = xSemaphoreCreateMutex();
+  loadSettings();
+  if (MDNS.begin("adsblock")) MDNS.addService("http", "tcp", 80);
   loadBlocklist();
   if (LittleFS.exists("/url.txt")) {
     File f = LittleFS.open("/url.txt", "r");
@@ -1464,6 +1656,9 @@ void setup() {
   web.on("/clearhist", HTTP_POST, guard(handleClearHist));
   web.on("/update", HTTP_POST, guard(handleUpdate));
   web.on("/setpw", HTTP_POST, guard(handleSetPw));
+  web.on("/upstream", HTTP_POST, guard(handleUpstream));
+  web.on("/pause", HTTP_POST, guard(handlePause));
+  web.on("/autoupd", HTTP_POST, guard(handleAutoUpd));
   { static const char *keys[] = {"Origin", "Host", "Authorization"}; web.collectHeaders(keys, 3); }
   web.begin();
   xTaskCreatePinnedToCore(dnsTask, "dns", 8192, nullptr, 1, nullptr, 0);
@@ -1489,6 +1684,8 @@ void loop() {
     }
   }
   if (stateDirty && millis() - lastSave > SAVE_EVERY_MS) saveState();
+  if (pauseUntil && (int32_t)(millis() - pauseUntil) >= 0) pauseUntil = 0;  // evita reativar a pausa apos ~25 dias de uptime
+  autoUpdateTick();
 
   // historico diario: carrega o dia ao sincronizar o relogio, grava a cada 10 min e troca de dia a meia-noite
   static uint32_t lastDayCheck = 0, lastDaySave = 0;
