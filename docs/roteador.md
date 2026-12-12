@@ -43,6 +43,11 @@ do DHCP" ou "DNS da LAN") e coloque o **IP do ESP32**.
 - Muitos roteadores de operadora escondem essa opção. Nesse caso: configure o DNS **em cada aparelho** ou use um
   roteador que permita.
 
+> **Atenção ao DHCP com IPv6.** Alguns roteadores também entregam, por IPv6, o DNS da operadora. Os aparelhos usam
+> esse DNS e ignoram o ESP32: os anúncios passam, mesmo com o DNS IPv4 configurado certo. No Windows, confira em
+> `ipconfig /all` se há algum servidor DNS IPv6. Se houver, desative o DHCP IPv6 (ou o DNS IPv6) da rede local no
+> roteador e reconecte os aparelhos.
+
 ## Passo 3: renovar os aparelhos
 
 Cada aparelho só adota o novo DNS quando **renova o DHCP**. O tempo de concessão costuma ser de horas (por exemplo 24 h).
