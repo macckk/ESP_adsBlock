@@ -104,7 +104,13 @@ Para a rede toda usar o ESP32, configura-se o **DNS do DHCP do roteador** para o
 
 ## Instalação rápida
 
-### Opção A: instalador (sem compilar)
+### Opção A: pelo navegador (sem instalar nada)
+
+Abra o **[instalador web](https://macckk.github.io/ESP_adsBlock/)** no Chrome ou Edge de um computador, com o ESP32 ligado por um cabo USB de dados, e
+clique em **Conectar e instalar**. Para atualizar um aparelho já em uso, deixe **Erase device** desmarcado: WiFi,
+senha, listas e histórico continuam.
+
+### Opção B: instalador em Python (sem compilar)
 
 Grava o firmware pré-compilado da pasta [`firmware/`](firmware/). Basta ter o Python 3 instalado.
 
@@ -121,9 +127,9 @@ confere o checksum dos binários e grava. Opções: `--port COM6`, `--baud 11520
 Atualizar com o instalador **preserva** o WiFi e os dados salvos.
 
 > O firmware em `firmware/` é compilado a partir do `src/main.cpp` deste repositório.
-> Se preferir não confiar em binários, use a opção B.
+> Se preferir não confiar em binários, use a opção C.
 
-### Opção B: compilar com PlatformIO
+### Opção C: compilar com PlatformIO
 
 ```bash
 git clone https://github.com/macckk/ESP_adsBlock.git
@@ -140,7 +146,7 @@ pio run -t upload --upload-port COM6            # Windows
 pio run -t upload --upload-port /dev/ttyUSB0    # Linux
 ```
 
-Nas duas opções, se a gravação travar em `Connecting...`, segure o botão **BOOT** da placa até começar a gravar.
+Em todas as opções, se a gravação travar em `Connecting...`, segure o botão **BOOT** da placa até começar a gravar.
 Mais dicas em [docs/solucao-de-problemas.md](docs/solucao-de-problemas.md).
 
 ## Configurar o WiFi
@@ -155,6 +161,8 @@ O portal fecha após 5 minutos sem configuração e o ESP32 reinicia para tentar
 
 **Trocar de rede depois:** ligue o ESP32 **segurando o botão BOOT (GPIO0) por 3 segundos**. Isso apaga o WiFi
 salvo e abre o portal novamente. A lista de bloqueio e o histórico são preservados.
+
+**Lista de bloqueio:** em um ESP32 novo, a lista grande (~88 mil domínios) é baixada sozinha logo após conectar.
 
 ## Colocar o roteador para usar o ESP32
 
@@ -214,7 +222,7 @@ que causou o problema.
   com "flash cheia"). A lista guarda *hashes* de 32 bits, então há uma chance mínima (da ordem de 4 em 100 mil
   consultas) de bloquear um domínio legítimo por colisão; use **Permitir** se acontecer.
 - **Ponto único de falha:** ESP32 desligado = sem DNS para quem o usa (veja [docs/roteador.md](docs/roteador.md)).
-- **Firmware quase cheio:** o programa ocupa ~93% da partição de aplicação (~1,3 MB). Recursos novos exigem
+- **Firmware quase cheio:** o programa ocupa ~94% da partição de aplicação (~1,3 MB). Recursos novos exigem
   otimizar ou usar outra tabela de partições.
 - **Interface sem acentos:** os textos da página foram escritos sem acentuação.
 - **Código-fonte único:** `src/main.cpp` (~1500 linhas) ainda não foi separado em módulos.
@@ -229,9 +237,9 @@ que causou o problema.
   e o WiFi.
 - **Nunca exponha as portas 53 ou 80 do ESP32 na internet** (redirecionamento de portas): isso criaria um
   resolvedor DNS aberto, abusável para ataques.
-- **O download da lista via HTTPS não valida o certificado** (o ESP32 não traz certificados raiz). Alguém com
-  controle da sua rede poderia entregar uma lista adulterada. Para uma lista pública isso é aceitável, mas
-  esteja ciente.
+- **O download da lista via HTTPS confere o certificado** do servidor, com um conjunto reduzido de raízes (Let's
+  Encrypt, Sectigo, DigiCert, Google, Amazon), que cobre GitHub e jsDelivr. Uma URL assinada por outra autoridade é
+  recusada. URLs `http://` continuam sem proteção nenhuma.
 - O encaminhamento ao DNS de origem é **UDP simples**, sem DNSSEC/DoT/DoH, com IDs de transação sequenciais.
 - **Privacidade:** o ESP32 guarda, na própria flash, quais aparelhos pediram quais domínios bloqueados (últimos 50
   e os 50 mais bloqueados de cada dia, por 60 dias). Nada é enviado para fora, mas o dono da rede enxerga o
@@ -257,9 +265,11 @@ RAM: ~21% usada pelo programa; memória livre típica ~180 KB (mínimo ~92 KB du
 .
 ├── README.md / README.en.md      Este arquivo (pt-BR e inglês)
 ├── install.py / install.bat / install.sh   Instalador: detecta a porta e grava o firmware
+├── web/                          Instalador pelo navegador (publicado no GitHub Pages)
 ├── firmware/                     Binários pré-compilados + SHA256SUMS
 ├── platformio.ini                Configuração de build (placa, bibliotecas, sistema de arquivos)
 ├── src/main.cpp                  Todo o firmware
+├── src/certs.h                   Certificados raiz (gerado por tools/gen_certs.py)
 ├── tools/dns_query.py            Ferramenta de linha de comando para testar o DNS do ESP32
 ├── docs/
 │   ├── arquitetura.md            Como o firmware funciona por dentro
@@ -269,7 +279,7 @@ RAM: ~21% usada pelo programa; memória livre típica ~180 KB (mínimo ~92 KB du
 │   └── img/                      Capturas do painel (dados fictícios) e foto da placa
 ├── CONTRIBUTING.md               Como contribuir
 ├── CHANGELOG.md                  Histórico de versões
-├── .github/                      CI (compila a cada push) e modelos de issue
+├── .github/                      CI, publicação do instalador web e modelos de issue
 └── LICENSE                       MIT
 ```
 

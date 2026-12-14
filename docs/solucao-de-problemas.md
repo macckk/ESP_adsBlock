@@ -122,6 +122,7 @@ A mensagem aparece na seção **Lista grande (hosts)** do painel.
 | Mensagem | Causa provável | O que fazer |
 |---|---|---|
 | `Erro HTTP -1 (connection refused) tls='… Memory allocation failed'` | Pouca memória para a conexão TLS | Reinicie o ESP32 e tente de novo; se persistir, abra uma issue com o log |
+| `Erro: certificado do site nao reconhecido` | O site usa uma autoridade certificadora que não está no firmware, ou alguém está interceptando a conexão | Use uma URL do GitHub ou do jsDelivr |
 | `Erro HTTP 404` / outro código | URL errada ou lista removida | Confira a URL no navegador |
 | `Erro HTTP -1` com outra mensagem TLS | Sem internet, DNS fora ou o servidor recusou | Verifique a conexão; teste outra URL |
 | `Erro: flash cheia` | A lista não cabe (limite prático ~100 mil domínios) ou há histórico demais | Use uma lista menor; apague o histórico diário; veja o [orçamento de flash](arquitetura.md#memória-e-flash-orçamento) |

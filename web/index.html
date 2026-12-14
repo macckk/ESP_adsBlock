@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Instalar o ESP32 ADS Block</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10.5.2/dist/web/install-button.js?module"></script>
+<style>
+body{margin:0;font:16px/1.55 system-ui,"Segoe UI",Roboto,sans-serif;background:#f4f6f8;color:#1d2733}
+main{max-width:640px;margin:0 auto;padding:24px 16px}
+h1{font-size:24px;margin:0 0 8px}
+h2{font-size:18px;margin:28px 0 8px}
+button{font:inherit;font-weight:600;background:#2563eb;color:#fff;border:0;border-radius:8px;padding:12px 20px;cursor:pointer}
+code{background:#e3e8ee;border-radius:4px;padding:0 4px}
+.note{color:#6b7785;font-size:14px}
+a{color:#2563eb}
+@media(prefers-color-scheme:dark){body{background:#0f1419;color:#e6edf3}code{background:#2a3541}a{color:#60a5fa}.note{color:#8b98a5}}
+</style>
+</head>
+<body>
+<main>
+<h1>Instalar o ESP32 ADS Block</h1>
+<p>Grava o firmware pelo navegador, sem instalar programas. Funciona no <b>Chrome</b> ou <b>Edge</b> em um computador,
+com um <b>ESP32 clássico</b> (4 MB) ligado por um cabo USB de dados.</p>
+
+<esp-web-install-button manifest="manifest.json">
+  <button slot="activate">Conectar e instalar</button>
+  <p slot="unsupported">Este navegador não acessa a porta USB. Abra a página no Chrome ou Edge de um computador.</p>
+  <p slot="not-allowed">A instalação só funciona em uma página <code>https</code>.</p>
+</esp-web-install-button>
+
+<p class="note">Para <b>atualizar</b> um aparelho que já usa o ADS Block, deixe a opção de apagar (<i>Erase device</i>)
+desmarcada: assim WiFi, senha, listas e histórico continuam. Se a porta não aparecer, instale o driver do seu
+conversor USB (CP210x ou CH340). Se a conexão falhar, segure o botão <b>BOOT</b> enquanto conecta.</p>
+
+<h2>Depois de instalar</h2>
+<ol>
+<li>No celular, conecte à rede WiFi <code>ADS-Block-Setup</code>.</li>
+<li>Escolha o seu WiFi (2,4 GHz) no portal que abrir, ou acesse <code>192.168.4.1</code>.</li>
+<li>Abra <code>http://adsblock.local</code>. A lista de bloqueio é baixada sozinha em alguns minutos.</li>
+<li>No roteador, use o IP do ESP32 como DNS
+(<a href="https://github.com/macckk/ESP_adsBlock/blob/main/docs/roteador.md">guia do roteador</a>).</li>
+</ol>
+
+<p><a href="https://github.com/macckk/ESP_adsBlock">Código-fonte e documentação</a></p>
+</main>
+</body>
+</html>

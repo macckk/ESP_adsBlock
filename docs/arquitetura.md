@@ -47,7 +47,7 @@ Bibliotecas: Arduino-ESP32 2.0.x, [WiFiManager](https://github.com/tzapu/WiFiMan
 |---|---|---|
 | `dnsTask` | 0 | Recebe consultas UDP, decide, responde e encaminha. Só ela mexe nos sockets do servidor DNS. |
 | `loopTask` (`loop()`) | 1 | Serve a página web, descobre nomes de aparelhos, troca o dia, salva o estado periodicamente, reconecta o WiFi. |
-| `buildTask` | 1 | Existe só durante a atualização da lista grande (criada pelo botão da página). |
+| `buildTask` | 1 | Existe só durante a atualização da lista grande (criada pelo botão da página, pela atualização semanal ou no primeiro boot sem lista). |
 
 O WiFi usa o outro conjunto de tarefas do sistema. `WiFi.setSleep(false)` desliga o *modem sleep*, que pode
 acrescentar dezenas de milissegundos (até ~100 ms) de latência a respostas de um aparelho que fica o tempo todo
@@ -142,8 +142,11 @@ podado para manter pelo menos 700 KB livres.
 **Linhas aceitas:** formato *hosts* (`0.0.0.0 dominio` ou `127.0.0.1 dominio`) ou apenas `dominio`, uma por linha.
 Comentários (`#`) e linhas inválidas são ignorados; o domínio precisa ter ≥ 4 caracteres e conter um `.`.
 
-**TLS:** `WiFiClientSecure::setInsecure()` — o certificado do servidor **não é validado** (o ESP32 não tem
-certificados raiz embutidos). Anotado em [Segurança](../README.md#segurança-e-privacidade).
+**TLS:** o certificado do servidor é validado (`setCACert`) contra as raízes de `src/certs.h`, gerado por
+`tools/gen_certs.py` a partir do `certifi`. São só as autoridades mais comuns nos hospedeiros de listas (~15 KB de
+flash), e não o conjunto completo da Mozilla. Ver [Segurança](../README.md#segurança-e-privacidade).
+
+**Primeiro boot:** sem `/big.bin`, o download começa sozinho ~15 s após ligar; se falhar, tenta de novo a cada 15 min.
 
 ## Cache e encaminhamento assíncrono
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.3.0
+
+- **Correção de travamento (também na v1.2.0):** a segunda atualização da lista depois de ligar podia reiniciar o ESP32
+  (defeito no fechamento do `WiFiClientSecure`, que fechava o arquivo da lista aberta).
+- **Ordenação com pouca memória:** o bloco de ordenação encolhe se a RAM estiver fragmentada.
+- **Lista baixada sozinha** em um ESP32 sem lista grande (tenta de novo a cada 15 min se falhar).
+- **Certificado HTTPS conferido** no download da lista (raízes em `src/certs.h`). URLs de outras autoridades são recusadas.
+- **[Instalador pelo navegador](https://macckk.github.io/ESP_adsBlock/)** (Chrome/Edge), publicado no GitHub Pages.
+- Guia do roteador: atenção ao DHCP com IPv6.
+- Firmware: ~94% da partição de aplicação (+15 KB).
+
 ## v1.2.0
 
 - **mDNS:** painel também em `http://adsblock.local/`.

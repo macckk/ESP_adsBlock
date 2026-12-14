@@ -1,0 +1,35 @@
+name: Instalador web
+
+# Publica web/ junto com os binarios de firmware/ no GitHub Pages.
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", "firmware/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confere os binarios
+        run: cd firmware && sha256sum -c SHA256SUMS
+      - name: Monta o site
+        run: mkdir _site && cp web/index.html web/manifest.json firmware/*.bin _site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4

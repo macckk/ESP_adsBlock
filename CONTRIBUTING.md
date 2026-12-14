@@ -137,8 +137,7 @@ aparelhos ou do seu WiFi** que você não queira tornar públicos.
 
 Se encontrar uma vulnerabilidade (por exemplo, no analisador de pacotes DNS ou no painel web), **não abra uma issue
 pública**; avise o mantenedor de forma privada (use a função de relato privado de vulnerabilidades do GitHub, se
-estiver habilitada, ou o contato do perfil do mantenedor). Limitações já conhecidas (senha só por HTTP Basic, TLS sem
-validação de certificado, DNS sem DNSSEC) estão documentadas no [README](README.md#segurança-e-privacidade).
+estiver habilitada, ou o contato do perfil do mantenedor). Limitações já conhecidas (senha só por HTTP Basic, DNS sem DNSSEC) estão documentadas no [README](README.md#segurança-e-privacidade).
 
 O GitHub Actions compila o firmware a cada push e pull request (`.github/workflows/build.yml`); um PR precisa passar nessa compilação.
 

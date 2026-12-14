@@ -10,6 +10,7 @@
 #include <LittleFS.h>
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
+#include "certs.h"
 #include <algorithm>
 #include <time.h>
 #include <vector>
@@ -479,12 +480,23 @@ static bool parseHostsLineC(char *s, uint32_t &h) {
   return true;
 }
 
+// Contorna um defeito do WiFiClientSecure (Arduino-ESP32 2.0.x): depois de stop() o campo do socket fica em 0, e o
+// proximo stop() (o destrutor, sempre) fecha o descritor 0, que pode ser o /big.bin aberto. O ESP32 entrava em
+// panico na atualizacao seguinte da lista.
+struct SafeTLS : public WiFiClientSecure {
+  void stop() override {
+    WiFiClientSecure::stop();
+    sslclient->socket = -1;
+  }
+  ~SafeTLS() { stop(); }
+};
+
 // Atualiza a lista grande em 3 etapas, com pouca RAM:
 //  1) baixa UMA vez e grava os hashes crus na flash (a RAM fica livre para o TLS)
-//  2) ordena em blocos de 48 KB (ja sem TLS na RAM) -> /runs.bin
+//  2) ordena em blocos de ate 48 KB (ja sem TLS na RAM) -> /runs.bin
 //  3) junta os blocos ordenados lendo da flash -> /big.bin
 static void buildTask(void *) {
-  static const size_t RUN = 12000;   // hashes por bloco (48 KB)
+  size_t RUN = 12000;                // hashes por bloco (48 KB); encolhe se a RAM estiver fragmentada
   static const int B = 128;          // hashes lidos por bloco na juncao
   static uint32_t runLen[64];
   building = true;
@@ -499,7 +511,7 @@ static void buildTask(void *) {
     if (!raw) { buildStatus = "Erro: nao abriu arquivo"; ok = false; }
     else {
       buildStatus = "Baixando a lista...";
-      WiFiClientSecure sec; sec.setInsecure();
+      SafeTLS sec; sec.setCACert(ROOT_CAS);  // confere quem esta do outro lado
       WiFiClient plain;
       HTTPClient http;
       http.useHTTP10(true);
@@ -510,7 +522,10 @@ static void buildTask(void *) {
       if (code != 200) {
         char eb[100] = "";
         sec.lastError(eb, sizeof(eb));
-        buildStatus = "Erro HTTP " + String(code) + " (" + HTTPClient::errorToString(code) + ") tls='" + eb +
+        if (strstr(eb, "X509"))
+          buildStatus = "Erro: certificado do site nao reconhecido. Use uma URL do GitHub ou do jsDelivr.";
+        else
+          buildStatus = "Erro HTTP " + String(code) + " (" + HTTPClient::errorToString(code) + ") tls='" + eb +
                       "' heap=" + String(ESP.getFreeHeap()) + " maior=" + String(ESP.getMaxAllocHeap());
         ok = false;
       } else {
@@ -551,6 +566,7 @@ static void buildTask(void *) {
   if (ok) {
     buildStatus = "Ordenando " + String(lidos) + " dominios...";
     uint32_t *v = (uint32_t *)malloc(RUN * 4);
+    while (!v && RUN > 2000) { RUN = RUN * 3 / 4; v = (uint32_t *)malloc(RUN * 4); }
     File raw = LittleFS.open("/raw.bin", "r");
     File rn = LittleFS.open("/runs.bin", "w");
     if (!v || !raw || !rn) { buildStatus = "Erro: memoria/arquivo na ordenacao"; ok = false; }
@@ -1512,6 +1528,16 @@ static void autoUpdateTick() {
   startBuild();
 }
 
+// ESP32 novo (sem lista grande) baixa a lista sozinho. Se falhar, tenta de novo a cada 15 min.
+static void firstListTick() {
+  static uint32_t next = 15000;  // espera o boot assentar e o relogio sincronizar
+  if (bigCount || building || (int32_t)(millis() - next) < 0) return;
+  next = millis() + 15UL * 60 * 1000;
+  if (WiFi.status() != WL_CONNECTED || ESP.getFreeHeap() < 90000) { next = millis() + 30000; return; }
+  Serial.println("Sem lista grande: baixando");
+  startBuild();
+}
+
 static void redirectHome() {
   web.sendHeader("Location", "/");
   web.send(303);
@@ -1685,6 +1711,7 @@ void loop() {
   }
   if (stateDirty && millis() - lastSave > SAVE_EVERY_MS) saveState();
   if (pauseUntil && (int32_t)(millis() - pauseUntil) >= 0) pauseUntil = 0;  // evita reativar a pausa apos ~25 dias de uptime
+  firstListTick();
   autoUpdateTick();
 
   // historico diario: carrega o dia ao sincronizar o relogio, grava a cada 10 min e troca de dia a meia-noite
