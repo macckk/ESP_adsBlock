@@ -17,6 +17,8 @@
 #include <unordered_set>
 #include <string>
 
+#define FW_VERSION "1.3.1"  // mostrada no rodape do painel; manter igual a web/manifest.json
+
 static const uint16_t DNS_PORT = 53;
 static const uint32_t UPSTREAM_TIMEOUT_MS = 2000;
 static const int RESET_PIN = 0;  // botão BOOT: segure 3s no boot para apagar o WiFi salvo
@@ -1343,7 +1345,7 @@ static void handleRoot() {
     h += "Flash livre: " + String((LittleFS.totalBytes() - LittleFS.usedBytes()) / 1024) + " KB de " + String(LittleFS.totalBytes() / 1024) + " KB<br>";
   h += "Ultimo reinicio: " + String(resetWhy()) + "<br>Ligado ha " + String(millis() / 60000) + " min<br>Memoria livre: " +
        String(ESP.getFreeHeap() / 1024) + " KB (minimo ja visto " + String(ESP.getMinFreeHeap() / 1024) + " KB)</p></details>"
-       "</div></div><footer>ESP32 ADS Block</footer></div>"
+       "</div></div><footer>ESP32 ADS Block v" FW_VERSION "</footer></div>"
        "<script>var T0=" + String(timeOk ? (long)nowT : 0L) + ",TZ=" + String(TZ_SEC) + ",P0=performance.now();"
        "function p2(n){return(n<10?'0':'')+n}"
        "function ck(){if(!T0)return;var d=new Date(T0*1000+(performance.now()-P0)+TZ*1000),w=['dom','seg','ter','qua','qui','sex','sab'];"
@@ -1411,7 +1413,7 @@ static void handleDay() {
     flushChunk(h);
   }
   h += "</table></div></section></div></div><p class=note><a href='/day.csv?d=" + d + "'>Baixar este dia (CSV)</a></p>"
-       "<footer>ESP32 ADS Block</footer></div><script>try{var t=localStorage.getItem('t')}catch(e){}</script></html>";
+       "<footer>ESP32 ADS Block v" FW_VERSION "</footer></div><script>try{var t=localStorage.getItem('t')}catch(e){}</script></html>";
   flushChunk(h, true);
   web.sendContent("");
   free(o);
@@ -1624,6 +1626,7 @@ static void handleRemove() {
 
 void setup() {
   Serial.begin(115200);
+  Serial.println("\nESP32 ADS Block v" FW_VERSION);
   delay(300);
   pinMode(RESET_PIN, INPUT_PULLUP);
 

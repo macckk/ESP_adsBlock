@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.1
+
+- A versão do firmware aparece no rodapé do painel (e no monitor serial, ao ligar).
+
 ## v1.3.0
 
 - **Correção de travamento (também na v1.2.0):** a segunda atualização da lista depois de ligar podia reiniciar o ESP32
